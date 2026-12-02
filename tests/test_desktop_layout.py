@@ -113,3 +113,53 @@ def test_keeps_window_visible_on_small_screen():
 
     assert (width, height) == (720, 600)
     assert (offset_x, offset_y) == (40, 0)
+
+
+def test_compact_results_use_full_width_and_keep_scrollable_columns():
+    metric_columns = {}
+    download_columns = {}
+    table_columns = {}
+
+    def container(columns):
+        def configure_column(column, **options):
+            columns[column] = options
+
+        return SimpleNamespace(grid_columnconfigure=configure_column)
+
+    def card():
+        position = {}
+        return SimpleNamespace(position=position, grid=lambda **options: position.update(options))
+
+    def configure_table_column(column, **options):
+        table_columns[column] = options
+
+    app = SimpleNamespace(
+        results_wide=True,
+        metrics=container(metric_columns),
+        metric_cards=[card() for _ in range(4)],
+        downloads=container(download_columns),
+        download_cards=[card() for _ in range(2)],
+        preview_widths={"Micrografia": 264},
+        tree=SimpleNamespace(column=configure_table_column),
+    )
+
+    desktop.REXDesktopApp._layout_results(app, wide=False)
+
+    assert metric_columns == {
+        0: {"weight": 1, "uniform": "cards"},
+        1: {"weight": 1, "uniform": "cards"},
+        2: {"weight": 0, "uniform": ""},
+        3: {"weight": 0, "uniform": ""},
+    }
+    assert download_columns[1] == {"weight": 0, "uniform": ""}
+    assert [(card.position["row"], card.position["column"]) for card in app.metric_cards] == [
+        (0, 0), (0, 1), (1, 0), (1, 1),
+    ]
+    assert app.download_cards[1].position["row"] == 1
+    assert table_columns["Micrografia"] == {"width": 264, "stretch": False}
+
+    desktop.REXDesktopApp._layout_results(app, wide=True)
+
+    assert app.metric_cards[-1].position["column"] == 3
+    assert app.download_cards[1].position["row"] == 0
+    assert table_columns["Micrografia"] == {"width": 264, "stretch": True}
