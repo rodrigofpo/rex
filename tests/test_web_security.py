@@ -122,12 +122,24 @@ def test_upload_processes_selected_docx_and_removes_temporary_copy(tmp_path: Pat
             excel=tmp_path / "Laudo A_REX-teste.xlsx",
             csv=tmp_path / "Laudo A_REX-teste.csv",
         )
-        return pd.DataFrame(), pd.DataFrame()
+        measurements = pd.DataFrame(
+            [
+                ("A", "media/image1.png", 1, 1, "Fe"),
+                ("A", "media/image1.png", 1, 1, "Si"),
+                ("A", "media/image1.png", 2, 1, "Fe"),
+                ("B", "media/image2.png", 1, 1, "Si"),
+            ],
+            columns=["Amostra", "Micrografia", "Serie", "Ponto", "Elemento"],
+        )
+        return measurements, pd.DataFrame({"SampleName": ["A", "B"]})
 
     monkeypatch.setattr("rex.core.engine.EDSExtractorEngine.process", process)
     handler.do_POST()
 
     assert responses[0][0] == 200
+    assert responses[0][1]["points_count"] == 3
+    assert responses[0][1]["samples_count"] == 2
+    assert responses[0][1]["rows_count"] == 4
     assert captured["name"] == "Laudo A.docx"
     assert captured["contents"] == content
     assert captured["mode"] == "per-sample"

@@ -22,7 +22,7 @@ import pandas as pd
 from rex.core.engine import EDSExtractorEngine
 from rex.errors import ExportError, InvalidDocumentError, OCRInitializationError, REXError
 from rex.exporter import export_result
-from rex.models import ExportPaths, ExtractionResult
+from rex.models import ExportPaths, ExtractionResult, count_eds_points
 from rex.workbook import WORKBOOK_MODE_CONSOLIDATED, WORKBOOK_MODE_PER_SAMPLE
 
 
@@ -64,14 +64,6 @@ PREVIEW_COLUMNS = (
     "SigmaPeso",
     "PercentualAtomico",
 )
-
-
-def count_eds_points(data: pd.DataFrame) -> int:
-    """Conta pontos por amostra, micrografia e série, sem fundir números repetidos."""
-    keys = ("Amostra", "Micrografia", "Serie", "Ponto")
-    if data.empty or any(key not in data.columns for key in keys):
-        return 0
-    return int(data.loc[:, keys].drop_duplicates().shape[0])
 
 
 @dataclass(frozen=True)

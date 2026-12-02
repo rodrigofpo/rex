@@ -9,6 +9,7 @@ from pathlib import Path
 from rex import __version__
 from rex.core.engine import EDSExtractorEngine
 from rex.errors import REXError
+from rex.models import count_eds_points
 
 
 def run_extract(args):
@@ -47,9 +48,9 @@ def run_extract(args):
 
         if not df_dados.empty:
             elementos = sorted(map(str, df_dados["Elemento"].unique().tolist()))
-            pontos = df_dados['Ponto'].nunique()
+            pontos = count_eds_points(df_dados)
             print(f"Elementos Detectados:     {', '.join(elementos)}")
-            print(f"Total de Pontos Únicos:   {pontos}")
+            print(f"Total de Pontos EDS:      {pontos}")
             print("\nPrévia dos primeiros registros:")
             print(df_dados[['Amostra', 'Serie', 'Ponto', 'Elemento', 'PercentualPeso', 'PercentualAtomico']].head(
                 10).to_string(index=False))

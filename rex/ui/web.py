@@ -17,6 +17,7 @@ import os
 
 from rex.workbook import WORKBOOK_MODE_CONSOLIDATED, WORKBOOK_MODES
 from rex.errors import REXError
+from rex.models import count_eds_points
 from rex.security import DocumentLimits
 
 MAX_UPLOAD_BYTES = DocumentLimits().max_file_bytes
@@ -172,7 +173,7 @@ class ExtractorWebHandler(http.server.SimpleHTTPRequestHandler):
 
             preview_records = dataframe_records_for_json(df_dados)
             elements = sorted(df_dados["Elemento"].unique().tolist()) if not df_dados.empty else []
-            points_count = int(df_dados["Ponto"].nunique()) if not df_dados.empty else 0
+            points_count = count_eds_points(df_dados)
 
             response = {
                 "samples_count": len(df_amostras),

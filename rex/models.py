@@ -20,3 +20,11 @@ class ExportPaths:
 
     excel: Path
     csv: Path
+
+
+def count_eds_points(data: pd.DataFrame) -> int:
+    """Conta pontos por amostra, micrografia e série, sem fundir números repetidos."""
+    keys = ("Amostra", "Micrografia", "Serie", "Ponto")
+    if data.empty or any(key not in data.columns for key in keys):
+        return 0
+    return int(data.loc[:, keys].drop_duplicates().shape[0])

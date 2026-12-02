@@ -15,7 +15,7 @@
 * **🎯 Precisão Determinística Linear**: Elimina descompassos de alinhamento associando tabelas de medição diretamente à micrografia que as antecede no fluxo OpenXML (`document.xml`).
 * **🧠 RapidOCR Integrado (ONNX Runtime)**: Dispensa completamente a instalação manual de binários externos como o Tesseract (`tesseract.exe`). Alta acurácia (>91%) em milissegundos rodando exclusivamente em CPU.
 * **🌐 Interface Web Local Zero-Dependency**: Dashboard local moderno no navegador, compatível instantaneamente com qualquer Linux, Windows e macOS sem necessidade de `sudo` ou pacotes gráficos do sistema.
-* **💻 Interface Desktop Nativa**: Opção desktop em `CustomTkinter` com tema escuro, barra de progresso em tempo real e visualização de dados tabulares.
+* **💻 Interface Desktop Nativa**: Opção desktop em `CustomTkinter` com fluxo guiado em etapas, barra de progresso em tempo real e visualização de dados tabulares.
 * **📊 Exportação Dupla**: Gera planilhas Excel (`.xlsx`) com abas estruturadas e arquivos `CSV` em `utf-8-sig`.
   Ambos usam o nome do DOCX seguido de `_REX-AAAAMMDD-HHMMSS-microssegundos`, com extensões `.xlsx` e `.csv`. O CSV sempre reúne todas as amostras.
 * **🛡️ Validação Preventiva**: Aplica limites de tamanho, conteúdo descompactado, XML, imagens e taxa de compactação antes do processamento.
@@ -140,9 +140,15 @@ rex/
 │   ├── core/
 │   │   └── engine.py           # Motor de extração determinístico (RapidOCR + OpenXML)
 │   ├── ui/
-│   │   ├── web.py              # Interface Web local embutida
+│   │   ├── web.py              # Servidor da interface Web local
+│   │   ├── web.html            # Front-end da interface Web embutida
 │   │   └── desktop.py          # Interface Desktop em CustomTkinter
 │   ├── cli.py                  # Ponto de entrada CLI unificado
+│   ├── errors.py               # Exceções de domínio do REX
+│   ├── exporter.py             # Persistência transacional de Excel e CSV
+│   ├── models.py               # Contratos e utilitários de domínio
+│   ├── security.py             # Validação preventiva de limites OOXML
+│   ├── workbook.py             # Geração e sanitização de planilhas Excel
 │   └── __main__.py             # Suporte a `python -m rex`
 ├── docs/                       # Documentação detalhada e diagramas
 ├── tests/                      # Testes automatizados

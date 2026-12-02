@@ -65,41 +65,49 @@ class EDSExtractorEngine:
                 ) from exc
         return self._ocr_engine
 
-    def _extract_sample_from_image(self, img_bytes: bytes) -> str | None:
-        """Executa OCR, compondo imagens transparentes sobre fundo branco."""
+    def _extract_sample_from_image(self, img_bytes: bytes) -> tuple[bool, str | None]:
+        """Retorna a elegibilidade para OCR e o rótulo encontrado."""
+        ocr_candidate = False
         try:
+            import warnings
             import numpy as np
             from PIL import Image
 
-            with Image.open(io.BytesIO(img_bytes)) as image:
-                if image.width * image.height > self.limits.max_image_pixels:
-                    raise DocumentLimitError(
-                        f"A imagem possui {image.width * image.height:,} pixels e excede o limite seguro."
-                    )
-                if image.width < 1200 or image.height < 800:
-                    return None
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+                    with Image.open(io.BytesIO(img_bytes)) as image:
+                        if image.width * image.height > self.limits.max_image_pixels:
+                            raise DocumentLimitError(
+                                f"A imagem possui {image.width * image.height:,} pixels e excede o limite seguro."
+                            )
+                        if image.width < 1200 or image.height < 800:
+                            return False, None
+                        ocr_candidate = True
 
-                if image.mode in ("RGBA", "LA"):
-                    background = Image.new("RGB", image.size, (255, 255, 255))
-                    background.paste(image, mask=image.getchannel("A"))
-                    image_for_ocr = background
-                else:
-                    image_for_ocr = image.convert("RGB")
+                        if image.mode in ("RGBA", "LA"):
+                            background = Image.new("RGB", image.size, (255, 255, 255))
+                            background.paste(image, mask=image.getchannel("A"))
+                            image_for_ocr = background
+                        else:
+                            image_for_ocr = image.convert("RGB")
 
-                results, _ = self._get_ocr_engine()(np.array(image_for_ocr))
+                        results, _ = self._get_ocr_engine()(np.array(image_for_ocr))
+            except Image.DecompressionBombError as exc:
+                raise DocumentLimitError(
+                    "A imagem excede o limite seguro de pixels."
+                ) from exc
 
-            if not results:
-                return None
-            for _, text, _ in results:
+            for _, text, _ in results or ():
                 match = self.sample_regex.search(text)
                 if match:
-                    return match.group(0).strip()
-            return None
+                    return True, match.group(0).strip() or None
+            return True, None
         except (DocumentLimitError, OCRInitializationError):
             raise
         except Exception as exc:
             logger.warning("Falha ao processar imagem no OCR: %s", exc)
-            return None
+            return ocr_candidate, None
 
     @staticmethod
     def _emit_status(message: str, callback: Callable[[str], None] | None) -> None:
@@ -162,26 +170,29 @@ class EDSExtractorEngine:
                     if target and target.startswith("media/"):
                         image_path = f"word/{target}"
                         if image_path in archive_members:
-                            detected_name = self._extract_sample_from_image(archive.read(image_path))
-                            if detected_name:
-                                sample_counter += 1
-                                current_sample = detected_name
-                                current_image = target
-                                series_id = 1
-                                last_point_id = 0
-                                samples_meta.append(
-                                    {
-                                        "SampleIndex": sample_counter,
-                                        "SampleName": current_sample,
-                                        "ImageFile": current_image,
-                                    }
-                                )
-                                self._emit_status(
-                                    f"  [Amostra {sample_counter}] Detectada: "
-                                    f"'{current_sample}' ({target})",
-                                    status_callback,
-                                )
-                elif tag == "tbl" and current_sample:
+                            ocr_candidate, detected_name = self._extract_sample_from_image(archive.read(image_path))
+                            if not ocr_candidate:
+                                continue
+                            current_sample = detected_name
+                            current_image = target
+                            series_id = 1
+                            last_point_id = 0
+                            if current_sample is None:
+                                continue
+                            sample_counter += 1
+                            samples_meta.append(
+                                {
+                                    "SampleIndex": sample_counter,
+                                    "SampleName": current_sample,
+                                    "ImageFile": current_image,
+                                }
+                            )
+                            self._emit_status(
+                                f"  [Amostra {sample_counter}] Detectada: "
+                                f"'{current_sample}' ({target})",
+                                status_callback,
+                            )
+                elif tag == "tbl" and current_image:
                     first_cell = element_node.find(f".//{{{word_namespace}}}tc")
                     first_text = "".join(first_cell.itertext()).strip() if first_cell is not None else ""
                     if not first_text.isdigit():
@@ -206,6 +217,11 @@ class EDSExtractorEngine:
                         sigma = numbers[1] if len(numbers) > 1 else ""
                         atomic = numbers[2] if len(numbers) > 2 else ""
                         if element and element.isalpha() and len(element) <= 3:
+                            if current_sample is None:
+                                raise InvalidDocumentError(
+                                    f"O OCR não reconheceu o rótulo da micrografia '{current_image}'. "
+                                    f"Não foi possível associar as medições do ponto {point_id} a uma amostra."
+                                )
                             all_rows.append(
                                 {
                                     "Amostra": current_sample,
