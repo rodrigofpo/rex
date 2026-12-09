@@ -1,0 +1,40 @@
+
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "REX - MEV/EDS Report Extractor"
+type: software
+
+authors:
+  - family-names: "Oliveira"
+    given-names: "Rodrigo Fernando Pinheiro"
+    orcid: "https://orcid.org/0009-0004-1681-3804"
+
+abstract: >-
+  REX is an open-source scientific software designed to
+  automate the extraction, correlation, and structuring
+  of data from Scanning Electron Microscopy (SEM) and
+  Energy-Dispersive X-ray Spectroscopy (EDS) reports.
+  It combines OpenXML document processing, optical
+  character recognition (OCR), and deterministic data
+  correlation to support laboratory automation and
+  scientific data reuse.
+
+version: "1.0.0"
+
+date-released: 2026-12-02
+
+doi: "10.5281/zenodo.24764131"
+
+repository-code: "https://github.com/rodrigofpo/rex"
+
+license: Apache-2.0
+
+keywords:
+  - SEM
+  - EDS
+  - Scientific Data Extraction
+  - Laboratory Automation
+  - Optical Character Recognition
+  - Scientific Software
+  - Materials Characterization
+  - Intelligent Document Processing
