@@ -12,15 +12,17 @@ description = "REX — MEV-EDS Report Extractor: Pipeline determinístico e inte
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-keywords = ["eds", "sem", "mev", "microscopy", "spectroscopy", "ocr", "rapidocr", "openxml"]
+keywords = ["eds", "sem", "mev", "microscopy", "spectroscopy", "ocr", "rapidocr", "openxml", "flet"]
 dependencies = [
   "rapidocr-onnxruntime>=1.2.0",
   "onnxruntime>=1.15.0",
   "pillow>=10.0.0",
   "pandas>=2.0.0",
   "openpyxl>=3.1.0",
-  "customtkinter>=5.2.0",
-  "numpy>=1.22.0"
+  "numpy>=1.22.0",
+  "flet>=1.1.0",
+  "flet-desktop>=1.1.0",
+  "flet-web>=1.1.0"
 ]
 
 [project.optional-dependencies]
@@ -34,6 +36,3 @@ rex = "rex.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["rex*"]
-
-[tool.setuptools.package-data]
-"rex.ui" = ["web.html"]
