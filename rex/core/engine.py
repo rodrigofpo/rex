@@ -46,6 +46,7 @@ class EDSExtractorEngine:
     ):
         pattern = sample_regex or r"[a-zA-ZÀ-ÿ]\d{2}\s+.+?\s+\d{5,7}"
         self.sample_regex = re.compile(pattern, re.IGNORECASE)
+        self._uses_default_pattern = not sample_regex
         self._ocr_factory = ocr_factory
         self._ocr_engine: Any | None = None
         self.limits = limits or DocumentLimits()
@@ -72,7 +73,7 @@ class EDSExtractorEngine:
         return self._ocr_engine
 
     def _extract_sample_from_image(self, img_bytes: bytes) -> tuple[bool, str | None]:
-        """Retorna a elegibilidade para OCR e o rótulo encontrado."""
+        """Retorna se a imagem inicia uma amostra e o rótulo, se reconhecido."""
         ocr_candidate = False
         try:
             import warnings
@@ -104,10 +105,25 @@ class EDSExtractorEngine:
                     "A imagem excede o limite seguro de pixels."
                 ) from exc
 
+            tokens = set()
             for _, text, _ in results or ():
+                # O OCR pode juntar os três campos do rótulo em uma palavra.
+                if self._uses_default_pattern:
+                    text = re.sub(
+                        r"\b([a-zA-ZÀ-ÿ]\d{2})\s*(interno|externo)\s*(\d{5,7})\b",
+                        r"\1 \2 \3",
+                        text,
+                        flags=re.IGNORECASE,
+                    )
                 match = self.sample_regex.search(text)
                 if match:
                     return True, match.group(0).strip() or None
+                tokens.add("".join(text.casefold().split()))
+
+            # Os dois eixos identificam um espectro EDS, mesmo em imagens grandes.
+            # Uma unidade isolada não basta para descartar uma micrografia.
+            if {"cps/ev", "kev"} <= tokens:
+                return False, None
             return True, None
         except (DocumentLimitError, OCRInitializationError):
             raise
@@ -200,8 +216,8 @@ class EDSExtractorEngine:
                 if target and target.startswith("media/"):
                     image_path = f"word/{target}"
                     if image_path in archive_members:
-                        ocr_candidate, detected_name = self._extract_sample_from_image(archive.read(image_path))
-                        if not ocr_candidate:
+                        starts_sample, detected_name = self._extract_sample_from_image(archive.read(image_path))
+                        if not starts_sample:
                             continue
                         current_sample = detected_name
                         current_image = target

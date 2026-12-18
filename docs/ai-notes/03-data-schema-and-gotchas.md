@@ -22,6 +22,12 @@ summary: "Solução para o canal alfa que gerava texto preto sobre preto e trata
 * **Impacto**: Os códigos legados tinham a regra `if point_id == 1: current_group_id += 1`. Isso causava falso incremento de amostras, dividindo uma única amostra em duas ou três e descompassando as seguintes.
 * **Solução**: O identificador de amostra só muda na detecção de uma nova imagem. Quando o número do ponto retrocede (`point_id <= last_point_id`), incrementa-se apenas a coluna `Serie`, preservando a mesma amostra.
 
+## Gotcha 3: Espectros EDS entre a micrografia e as tabelas
+
+O laudo de referência contém 94 espectros de 2243 × 996 pixels que passam pelo filtro de tamanho. Quando o OCR encontra as duas unidades dos eixos (`cps/eV` e `keV`) sem um rótulo de amostra, o motor preserva a micrografia, a série e o último ponto. Uma unidade isolada é insuficiente. Se uma imagem elegível ficar sem identificação, a próxima medição interrompe a extração para evitar atribuição à amostra anterior.
+
+O reconhecimento padrão de rótulos aceita espaços omitidos pelo OCR em torno de `interno` e `externo`. Expressões personalizadas recebem o texto original.
+
 ## Esquema Final dos Dados (715 Linhas / 20 Amostras)
 * `Amostra` (string): Código extraído via OCR (ex: `A01 externo 071815`)
 * `Micrografia` (string): Caminho físico no pacote OpenXML (ex: `media/image1.png`)

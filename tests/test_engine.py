@@ -87,6 +87,31 @@ def test_rgba_transparency_is_composited_on_white_background():
     assert tuple(captured_arrays[0][0, 1]) == (0, 0, 0)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("A03interno071831", "A03 interno 071831"),
+        ("A04externo 071833", "A04 externo 071833"),
+        ("A04 interno071837", "A04 interno 071837"),
+        ("A03interno", None),
+    ],
+)
+def test_recovers_missing_spaces_in_sample_labels(text, expected):
+    def fake_ocr(_image):
+        return [(None, text, 0.98)], None
+
+    engine = EDSExtractorEngine(ocr_factory=lambda: fake_ocr)
+    assert engine._extract_sample_from_image(_make_png_bytes()) == (True, expected)
+
+
+def test_custom_pattern_receives_original_ocr_text():
+    def fake_ocr(_image):
+        return [(None, "A03interno071831", 0.98)], None
+
+    engine = EDSExtractorEngine(sample_regex=r"A03interno\d+", ocr_factory=lambda: fake_ocr)
+    assert engine._extract_sample_from_image(_make_png_bytes()) == (True, "A03interno071831")
+
+
 def test_ignores_small_images_without_initializing_ocr():
     ocr_calls = []
     engine = EDSExtractorEngine(ocr_factory=lambda: ocr_calls.append(True))
@@ -112,7 +137,8 @@ def test_rejects_image_exceeding_max_image_pixels(monkeypatch):
         engine._extract_sample_from_image(png_bytes)
 
 
-def test_extracts_openxml_linearly_and_increments_series_on_point_reset(tmp_path: Path):
+@pytest.mark.parametrize("image_size", [(400, 300), (2243, 996)])
+def test_extracts_openxml_linearly_and_increments_series_on_point_reset(tmp_path: Path, image_size):
     docx_path = tmp_path / "laudo_sintetico.docx"
     rels_xml = """<?xml version="1.0" encoding="UTF-8"?>
     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -174,9 +200,12 @@ def test_extracts_openxml_linearly_and_increments_series_on_point_reset(tmp_path
         archive.writestr("word/_rels/document.xml.rels", rels_xml)
         archive.writestr("word/document.xml", document_xml)
         archive.writestr("word/media/image1.png", _make_png_bytes(1200, 800))
-        archive.writestr("word/media/image2.png", _make_png_bytes(400, 300))
+        archive.writestr("word/media/image2.png", _make_png_bytes(*image_size))
 
-    ocr_engine = lambda _arr: ([([[0, 0], [1, 0], [1, 1], [0, 1]], "A01 externo 071815", 0.98)], None)
+    def ocr_engine(arr):
+        texts = ["A01 externo 071815"] if arr.shape[1] == 1200 else ["Si", "cps / eV", "Fe", "keV"]
+        return [(None, text, 0.98) for text in texts], None
+
     engine = EDSExtractorEngine(ocr_factory=lambda: ocr_engine)
     result = engine.extract(docx_path)
 
@@ -186,6 +215,7 @@ def test_extracts_openxml_linearly_and_increments_series_on_point_reset(tmp_path
 
     assert len(result.data) == 3
     assert result.data["Amostra"].tolist() == ["A01 externo 071815"] * 3
+    assert result.data["Micrografia"].tolist() == ["media/image1.png"] * 3
     assert result.data["Serie"].tolist() == [1, 1, 2]
     assert result.data["Ponto"].tolist() == [1, 2, 1]
     assert result.data["Elemento"].tolist() == ["Si", "Al", "Fe"]
@@ -193,7 +223,7 @@ def test_extracts_openxml_linearly_and_increments_series_on_point_reset(tmp_path
     assert count_eds_points(result.data) == 3
 
 
-@pytest.mark.parametrize("unrecognized_text", [None, "Texto sem código de amostra"])
+@pytest.mark.parametrize("unrecognized_text", [None, "Texto sem código de amostra", "keV", "cps/eV"])
 def test_unrecognized_micrograph_label_stops_export(tmp_path: Path, unrecognized_text):
     docx_path = tmp_path / "laudo_sem_rotulo.docx"
     relationships = """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
