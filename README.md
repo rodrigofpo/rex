@@ -2,34 +2,46 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![OCR Engine](https://img.shields.io/badge/OCR-RapidOCR%20(ONNX)-green.svg)](https://github.com/RapidAI/RapidOCR)
+[![UI Framework](https://img.shields.io/badge/UI-Flet%201.1+-075E63.svg)](https://flet.dev/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]()
 [![DOI](https://zenodo.org/badge/github/1382651018.svg)](https://doi.org/10.5281/zenodo.24764130)
 
-> **REX** (*MEV-EDS Report Extractor*) é uma ferramenta determinística e de alta precisão para extração, estruturação e correlação de dados quantitativos de espectroscopia EDS e micrografias contidas em laudos laboratoriais do Microsoft Word (`.docx`).
+> **REX** (*MEV-EDS Report Extractor*) é uma ferramenta determinística e de alta precisão para extração, estruturação hierárquica e correlação de dados quantitativos de espectroscopia EDS e micrografias contidas em laudos laboratoriais do Microsoft Word (`.docx`).
 
 ---
 
 ## 🚀 Principais Recursos
 
-* **⚡ 100% em Memória**: Processa arquivos grandes de laudo diretamente em streams de memória (`zipfile.ZipFile`), sem criar cópias `.zip` e sem I/O desnecessário em disco.
+* **⚡ 100% em Memória**: Processa arquivos de laudo diretamente em memória (`Path` ou stream `bytes` via `zipfile.ZipFile`), sem criar cópias `.zip` e sem I/O desnecessário em disco.
 * **🎯 Precisão Determinística Linear**: Elimina descompassos de alinhamento associando tabelas de medição diretamente à micrografia que as antecede no fluxo OpenXML (`document.xml`).
-* **🧠 RapidOCR Integrado (ONNX Runtime)**: Dispensa completamente a instalação manual de binários externos como o Tesseract (`tesseract.exe`). Alta acurácia (>91%) em milissegundos rodando exclusivamente em CPU.
-* **🌐 Interface Web Local Zero-Dependency**: Dashboard local moderno no navegador, compatível instantaneamente com qualquer Linux, Windows e macOS sem necessidade de `sudo` ou pacotes gráficos do sistema.
-* **💻 Interface Desktop Nativa**: Opção desktop em `CustomTkinter` com fluxo guiado em etapas, barra de progresso em tempo real e visualização de dados tabulares.
-* **📊 Exportação Dupla**: Gera planilhas Excel (`.xlsx`) com abas estruturadas e arquivos `CSV` em `utf-8-sig`.
-  Ambos usam o nome do DOCX seguido de `_REX-AAAAMMDD-HHMMSS-microssegundos`, com extensões `.xlsx` e `.csv`. O CSV sempre reúne todas as amostras.
+* **🧠 RapidOCR Integrado (ONNX Runtime)**: Dispensa a instalação manual de binários externos como o Tesseract (`tesseract.exe`). Alta acurácia (>91%) em milissegundos rodando exclusivamente em CPU.
+* **💻 Interface Unificada em Flet 1.1+**: Aplicação Desktop nativa multiplataforma (sem dependência de `tkinter`) com fluxo guiado em 4 etapas, tabela filtrável/paginada e **Explorador Mestre-Detalhe de Amostras & Pontos EDS** já preparado para o futuro modelo de decisão de compostos químicos.
+* **🌐 Modo Web via CLI**: Para quem instala o REX via Python/CLI (como servidores Linux ou ambientes sem interface gráfica desktop), o comando `rex web` serve a mesma interface Flet no navegador local.
+* **🧪 Domínio Hierárquico Preparado para Compostos (`rex/analysis/`)**: Estrutura automaticamente cada laudo em `Amostra → Série → Ponto → Elementos` com frações atômicas normalizadas, razões estequiométricas e protocolo plugável `CompoundDecisionModel`.
+* **📊 Exportação Dupla e Segura**: Gera planilhas Excel (`.xlsx`) com abas estruturadas e arquivos `CSV` em `utf-8-sig`, validando integridade e preservando arquivos anteriores em caso de falha.
 * **🛡️ Validação Preventiva**: Aplica limites de tamanho, conteúdo descompactado, XML, imagens e taxa de compactação antes do processamento.
-* **💾 Exportação Segura**: Valida os novos arquivos antes da substituição e restaura os resultados anteriores se a gravação falhar.
 
 ---
 
-## 🛠️ Instalação
+## 📦 Distribuição sem instalar Python (Executáveis Desktop)
 
-Para instalar a partir do código-fonte, clone o repositório e configure um
-ambiente virtual. O `pip` instala as ferramentas de build declaradas no
-`pyproject.toml` automaticamente; não é necessário instalar `setuptools`
-manualmente:
+Na página de [Releases](https://github.com/rodrigofpo/rex/releases), cada sistema operacional possui **somente o seu executável GUI nativo pronto para duplo-clique** (sem precisar instalar Python nem abrir terminal):
+
+| Plataforma | Arquivo da Release | Como usar |
+| :--- | :--- | :--- |
+| **Windows x64** | `rex-windows-x64.exe` | Baixe e dê duplo-clique diretamente (executável portátil, sem exigir Administrador/UAC). |
+| **macOS Apple Silicon (M1–M4)** | `rex-macos-arm64.dmg` | Abra a imagem `.dmg` e execute/copie `REX.app`. |
+| **macOS Intel** | `rex-macos-x64.dmg` | Abra a imagem `.dmg` e execute/copie `REX.app`. |
+| **Linux x64** | `rex-linux-x64` | Marque como executável (`chmod +x rex-linux-x64`) e execute diretamente. |
+
+> **Nota para usuários CLI e Web**: A opção de linha de comando (`rex extract`) e a interface Web local (`rex web`) são distribuídas através do pacote Python (`.whl` / `.tar.gz` na Release ou instalação a partir do código-fonte). O arquivo `SHA256SUMS.txt` permite conferir a integridade de todos os downloads.
+
+---
+
+## 🛠️ Instalação via Python (CLI + Web + Desktop)
+
+Para instalar a partir do código-fonte (ou do `.whl` publicado na Release):
 
 ```bash
 git clone https://github.com/rodrigofpo/rex.git
@@ -46,77 +58,43 @@ python -m pip install .
 python -m pip install -e ".[test]"
 ```
 
+Para instalar diretamente o wheel baixado da Release sem build local:
+
+```bash
+python -m pip install --only-binary=:all: ./rex_eds-1.0.0-py3-none-any.whl
+```
+
 ---
 
-## 📖 Como Usar
+## 📖 Como Usar (Versão CLI / Python)
 
-O REX oferece 3 formas simples de uso através do seu comando de terminal:
+### 1. Interface Desktop Nativa (Flet)
 
-### 1. Linha de Comando (CLI)
+```bash
+python -m rex gui
+```
 
-Extraia os dados de qualquer laudo diretamente pelo terminal:
+### 2. Linha de Comando (CLI pura — sem carregar interface gráfica)
 
 ```bash
 # Execução simples:
 python -m rex extract "laudo_amostras.docx"
 
-# Ou especificando pasta de saída:
+# Especificando pasta de saída:
 python -m rex extract "laudo_amostras.docx" -o ./resultados
 
 # Gerar uma planilha individual para cada amostra no mesmo arquivo Excel:
 python -m rex extract "laudo_amostras.docx" --workbook-mode per-sample
 ```
 
-### 2. Interface Web Local (Recomendada para Linux/Servidores)
+### 3. Interface Web Local (Opção exclusiva para usuários da CLI)
 
-Inicie a interface web local que abre automaticamente no seu navegador padrão:
+Ideal para servidores Linux, sessões SSH ou ambientes sem bibliotecas gráficas desktop:
 
 ```bash
 python -m rex web
 # Acessível em: http://localhost:8085
 ```
-
-* **Vantagens**: Não requer pacotes `tkinter` do sistema, inclui tabela de pré-visualização, cartões de métricas químicas e botões diretos de download.
-* **Selecionar laudo**: Use o seletor de arquivos para localizar um `.docx` no computador, inclusive fora da pasta do projeto. O arquivo selecionado é enviado apenas ao servidor local, processado em uma cópia temporária (limite de 250 MB) e removido ao terminar. Os resultados são gravados na pasta em que o REX foi iniciado.
-
-### 3. Interface Desktop Nativa (CustomTkinter)
-
-Para abrir a janela desktop interativa:
-
-```bash
-python -m rex gui
-```
-
-*(No Fedora/RHEL, certifique-se de ter o pacote `python3-tkinter` instalado: `sudo dnf install python3-tkinter`)*.
-
-### Distribuição sem instalar Python
-
-Os arquivos compactados de cada sistema operacional são gerados no workflow de
-release e ficam disponíveis na página [Releases](https://github.com/rodrigofpo/rex/releases)
-após uma publicação bem-sucedida. Baixe o arquivo da sua plataforma, descompacte
-**a pasta inteira** e execute o programa dentro dela:
-
-```text
-Windows x64: rex-windows-x64/rex-windows-x64.exe --help
-Linux x64:   rex-linux-x64/rex-linux-x64 --help
-macOS Intel: rex-macos-x64/rex-macos-x64 --help
-macOS ARM:   rex-macos-arm64/rex-macos-arm64 --help
-```
-
-Os mesmos comandos aceitam `extract`, `web` e `gui`. A interface `web` usa o
-navegador local.
-O release inclui também wheel (`.whl`) e pacote fonte (`.tar.gz`) para quem
-prefere instalar em um ambiente Python. O projeto não publica automaticamente
-no PyPI. O arquivo `SHA256SUMS.txt` permite conferir os downloads.
-
-Para instalar o wheel baixado da release, use:
-
-```bash
-python -m pip install --only-binary=:all: ./rex_eds-1.0.0-py3-none-any.whl
-```
-
-Essa instalação usa apenas pacotes binários e não executa o build do REX no
-computador do usuário. Os executáveis compactados dispensam Python e `pip`.
 
 ---
 
@@ -124,37 +102,44 @@ computador do usuário. Os executáveis compactados dispensam Python e `pip`.
 
 ```mermaid
 flowchart LR
-    A[Laudo .docx] -->|Streams em Memória| B[OpenXML Linear Parser]
-    B -->|Micrografia Detectada| C[RapidOCR Engine]
-    C -->|Identifica Amostra| D[Amostra Ativa]
-    B -->|Tabela EDS| E[Parser Químico]
-    D -->|Vínculo Determinístico| E
-    E --> F[nome_original_REX-timestamp.xlsx]
-    E --> G[nome_original_REX-timestamp.csv]
+    A["Laudo .docx (Path ou BytesIO)"] --> B["OpenXML Linear Parser"]
+    B -->|"Micrografia"| C["RapidOCR Engine (ONNX)"]
+    C -->|"Amostra Ativa"| D["Parser Químico EDS"]
+    B -->|"Tabela EDS"| D
+    D --> E["ExtractionResult (.xlsx + .csv)"]
+    D --> F["Hierarquia EDSSample / EDSPoint"]
+    F --> G["CompoundDecisionModel (Protocol)"]
 ```
 
 ### Estrutura do Pacote
 
 ```text
 rex/
-├── rex/                        # Pacote Python principal
+├── rex/                            # Pacote Python principal
 │   ├── core/
-│   │   └── engine.py           # Motor de extração determinístico (RapidOCR + OpenXML)
+│   │   └── engine.py               # Motor determinístico (RapidOCR + OpenXML em Path ou bytes)
+│   ├── analysis/
+│   │   ├── hierarchy.py            # Hierarquia Amostra -> Série -> Ponto -> Elementos
+│   │   └── contracts.py            # Contratos plugáveis CompoundDecisionModel / AnalysisReport
+│   ├── services/
+│   │   └── workflow.py             # ExtractionService e integração com SO desacoplados da UI
 │   ├── ui/
-│   │   ├── web.py              # Servidor da interface Web local
-│   │   ├── web.html            # Front-end da interface Web embutida
-│   │   └── desktop.py          # Interface Desktop em CustomTkinter
-│   ├── cli.py                  # Ponto de entrada CLI unificado
-│   ├── errors.py               # Exceções de domínio do REX
-│   ├── exporter.py             # Persistência transacional de Excel e CSV
-│   ├── models.py               # Contratos e utilitários de domínio
-│   ├── security.py             # Validação preventiva de limites OOXML
-│   ├── workbook.py             # Geração e sanitização de planilhas Excel
-│   └── __main__.py             # Suporte a `python -m rex`
-├── docs/                       # Documentação detalhada e diagramas
-├── tests/                      # Testes automatizados
-├── pyproject.toml              # Configuração moderna de build (PEP 621)
-├── requirements.txt            # Lista de dependências com versões mínimas
+│   │   ├── app.py                  # Aplicação unificada Flet 1.1+ (Desktop e Web CLI)
+│   │   ├── desktop_entry.py        # Entrypoint GUI puro para executáveis das Releases
+│   │   ├── state.py                # Controlador de estado testável sem servidor gráfico
+│   │   ├── theme.py                # Paleta institucional e constantes visuais
+│   │   └── components/             # Stepper, métricas, explorador de amostras e tabela paginada
+│   ├── cli.py                      # Ponto de entrada CLI (extract, gui, web) com lazy loading
+│   ├── errors.py                   # Exceções de domínio do REX
+│   ├── exporter.py                 # Persistência transacional de Excel e CSV
+│   ├── models.py                   # Contratos compartilhados de extração e exportação
+│   ├── security.py                 # Validação preventiva OOXML e sanitização de uploads
+│   ├── workbook.py                 # Geração e sanitização de planilhas Excel
+│   └── __main__.py                 # Suporte a `python -m rex`
+├── docs/                           # Documentação arquitetural e notas técnicas
+├── tests/                          # Testes automatizados (motor, hierarquia, serviços, Flet)
+├── pyproject.toml                  # Configuração de build (PEP 621)
+├── requirements.txt                # Dependências mínimas multiplataforma
 └── README.md
 ```
 
@@ -162,12 +147,7 @@ rex/
 
 ## 📊 Estrutura dos Dados Exportados
 
-Os arquivos Excel (`.xlsx`) e CSV gerados contêm as seguintes colunas padronizadas:
-
-Por padrão, o Excel mantém as planilhas consolidadas `DadosCompletos` e
-`AmostrasDetectadas`. Com `--workbook-mode per-sample`, a primeira planilha contém
-o resumo das amostras detectadas e cada amostra recebe uma planilha individual com
-todos os seus pontos, séries e medições químicas.
+Por padrão, o Excel mantém as planilhas consolidadas `DadosCompletos` e `AmostrasDetectadas`. Com `--workbook-mode per-sample`, a primeira planilha contém o resumo das amostras detectadas e cada amostra recebe uma planilha individual.
 
 | Coluna | Descrição | Exemplo |
 | :--- | :--- | :--- |

@@ -27,21 +27,16 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: "pip"
 
-      - name: Instalar Dependências do Sistema (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-tk
-
       - name: Instalar Pacote e Dependências de Teste
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[test]"
 
-      - name: Teste de Inicialização e CLI
+      - name: Teste de Inicialização, CLI e Desktop Self-Test
         run: |
           python -m rex --version
           python -m rex --help
+          python -m rex.ui.desktop_entry --self-test
 
       - name: Executar Testes Automatizados
         run: |

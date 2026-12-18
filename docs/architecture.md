@@ -1,72 +1,69 @@
 # Arquitetura e Engenharia do REX
 
-O **REX (MEV-EDS Report Extractor)** foi projetado para resolver o problema de correlação e extração de dados quantitativos em laudos laboratoriais de Microscopia Eletrônica de Varredura (MEV) e Espectroscopia por Dispersão em Energia (EDS).
+O **REX (MEV-EDS Report Extractor)** foi projetado para resolver o problema de correlação e extração de dados quantitativos em laudos laboratoriais de Microscopia Eletrônica de Varredura (MEV) e Espectroscopia por Dispersão em Energia (EDS), oferecendo agora uma base modular em **Flet 1.1+** preparada para inferência de compostos químicos por ponto e por amostra.
 
 ---
 
-## 1. Fluxo de Execução Linear (In-Memory)
+## 1. Fluxo de Execução e Camadas
 
 ```mermaid
 flowchart TD
-    subgraph Entrada
-        DOCX[Arquivo .docx de Laudo]
+    subgraph Interfaces["Canais de Distribuição"]
+        BIN["Executável Desktop Nativo (.exe / .dmg / Linux bin)"]
+        CLI["CLI Python (rex extract | rex web | rex gui)"]
     end
 
-    subgraph Validação de Segurança
-        DOCX --> LIMITS[Limites de tamanho, itens,<br>compactação, XML e imagens]
+    subgraph Servicos["Camada de Aplicação (rex/services)"]
+        SVC["ExtractionService"]
     end
 
-    subgraph Processamento em Memória
-        LIMITS -->|zipfile.ZipFile| VFS[Virtual File Stream]
-        VFS --> RELS[word/_rels/document.xml.rels]
-        VFS --> DOCXML[word/document.xml]
+    subgraph Nucleo["Extração Linear e Segurança (rex/core & security)"]
+        LIMITS["Validação OOXML (Path ou BytesIO)"]
+        PARSER["OpenXML Linear Parser + RapidOCR (ONNX)"]
+        RESULT["ExtractionResult (DataFrames)"]
     end
 
-    subgraph Parser Determinístico Linear
-        DOCXML --> ITER[Varredura dos nós do Documento]
-        RELS --> ITER
-
-        ITER -->|Encontra Micrografia &lt;w:drawing&gt;| OCR[RapidOCR Engine<br>ONNX Runtime]
-        OCR -->|Extrai rótulo| SAMPLE[Amostra Ativa]
-
-        ITER -->|Encontra Tabela &lt;w:tbl&gt;| TABLE[Parser de Linhas EDS]
-        SAMPLE -->|Vincula determinísticamente| TABLE
+    subgraph Dominio["Domínio Químico Hierárquico (rex/analysis)"]
+        HIER["build_sample_hierarchy() -> EDSSample / EDSPoint"]
+        MODEL["CompoundDecisionModel (Protocol plugável)"]
+        REPORT["AnalysisReport (Compostos por Ponto e Amostra)"]
     end
 
-    subgraph Resultado Estruturado
-        TABLE --> RESULT[ExtractionResult<br>dados + amostras]
+    subgraph Persistencia["Exportação Transacional"]
+        EXPORT["exporter.py + workbook.py (.xlsx e .csv)"]
     end
 
-    subgraph Exportação com recuperação de falhas
-        RESULT --> TEMP[Arquivos temporários validados]
-        TEMP --> EXCEL[nome_original_REX-timestamp.xlsx]
-        TEMP --> CSV[nome_original_REX-timestamp.csv]
-    end
-
-    style DOCX fill:#7c6af7,stroke:#333,color:#fff
-    style OCR fill:#4caf90,stroke:#333,color:#fff
-    style EXCEL fill:#2e7d32,stroke:#333,color:#fff
+    BIN --> SVC
+    CLI --> SVC
+    SVC --> LIMITS
+    LIMITS --> PARSER
+    PARSER --> RESULT
+    RESULT --> HIER
+    HIER --> MODEL
+    MODEL --> REPORT
+    RESULT --> EXPORT
 ```
 
 ---
 
 ## 2. Decisões Arquiteturais Fundamentais
 
-1. **Eliminação do Tesseract Exclusivo**:
-   - O uso do `rapidocr-onnxruntime` permite que o motor rode sem necessitar da instalação de executáveis externos no sistema operacional (`tesseract.exe`), alcançando alta taxa de reconhecimento (>91%) em milissegundos.
+1. **Eliminação do Tesseract Externo**:
+   - O uso do `rapidocr-onnxruntime` permite que o motor rode sem executáveis externos (`tesseract.exe`), alcançando >91% de confiança em milissegundos na CPU.
 2. **Correlação Linear contra Quebra de Agrupamento**:
-   - Em laudos onde uma amostra possui múltiplas áreas de varredura (repetindo `Point 1`), abordagens baseadas em incrementar `group_id` a cada `Point == 1` quebram. O REX só altera a amostra quando encontra uma nova micrografia física na árvore do OpenXML.
+   - Em laudos onde uma amostra possui múltiplas áreas de varredura (repetindo `Point 1`), o REX só altera a amostra ao encontrar uma nova micrografia elegível na árvore OpenXML; retrocessos de ponto incrementam apenas `Serie`.
 3. **Mapeamento de Transparência**:
-   - Imagens de microscopia extraídas frequentemente contêm texto preto sobre canal alfa transparente. O REX realiza a composição em uma camada de fundo branco na memória antes do OCR, evitando que o texto fique invisível (preto sobre preto).
-4. **Separação entre extração e persistência**:
-   - `EDSExtractorEngine.extract()` produz um `ExtractionResult` sem gravar arquivos. A camada `exporter` persiste Excel e CSV, enquanto `process()` mantém compatibilidade com as interfaces existentes.
-5. **OCR sob demanda**:
-   - RapidOCR, Pillow e NumPy só são carregados quando uma imagem elegível realmente precisa de OCR. A instância do mecanismo é reutilizada durante toda a extração.
-6. **Falhas previsíveis e arquivos preservados**:
-   - Erros de documento, limites, inicialização do OCR e exportação possuem exceções de domínio. Os arquivos de saída são gerados e validados em diretório temporário antes da substituição dos resultados anteriores.
+   - Imagens PNG `RGBA`/`LA` são compostas sobre fundo branco em memória antes do OCR, evitando texto preto sobre fundo preto.
+4. **Extração por `Path` ou Buffer em Memória (`extract_bytes`)**:
+   - `EDSExtractorEngine.extract()` e `extract_bytes()` compartilham o mesmo parser OpenXML em memória sem gravar cópias temporárias de `.docx`.
+5. **Domínio Hierárquico e Contratos de Decisão de Compostos (`rex/analysis/`)**:
+   - `build_sample_hierarchy()` transforma `ExtractionResult` em entidades imutáveis `EDSSample → EDSPoint → ElementMeasurement` com fração atômica normalizada, razões estequiométricas (`atomic_ratio`, `oxygen_to_cations_ratio`) e frequência de elementos entre pontos.
+   - `CompoundDecisionModel` define o protocolo plugável para analisar simultaneamente os elementos de cada ponto e o conjunto de pontos da amostra (`NullCompoundAnalyzer` atua como padrão até o modelo químico ser plugado).
+6. **Interface Unificada em Flet 1.1+ e Separação de Canais**:
+   - Uma única base visual modular (`rex/ui/`) elimina a duplicação anterior entre `CustomTkinter` e `http.server`/`web.html`, removendo qualquer dependência de `tkinter`.
+   - **Releases por plataforma**: compilam `rex/ui/desktop_entry.py` em modo `--windowed` sem `flet_web`, entregando somente o executável GUI nativo (`.exe`, `.dmg`, binário Linux).
+   - **Pacote Python / CLI**: mantém `rex extract` (sem importar `flet` ou `onnxruntime` na carga inicial), `rex gui` e `rex web` (opção Web dedicada aos usuários da CLI).
 
-## 3. Limites preventivos padrão
+## 3. Limites Preventivos Padrão
 
-O módulo `rex.security` valida metadados do contêiner antes de ler seu conteúdo. Os limites padrão são configuráveis por `DocumentLimits` e cobrem tamanho do DOCX, quantidade de itens, volume descompactado, taxa de compactação, XMLs, imagens e quantidade de pixels.
-
-Esses controles reduzem o risco de exaustão acidental ou maliciosa de memória e CPU, mas não transformam documentos não confiáveis em conteúdo seguro para outras ferramentas externas.
+O módulo `rex.security` valida metadados do contêiner ZIP e nomes de arquivo antes da descompactação (`DocumentLimits`, `validate_document_file`, `validate_document_bytes`, `validate_upload_filename` e `validate_archive`), cobrindo tamanho máximo (250 MB), quantidade de itens, volume descompactado, taxa de compactação, XMLs, imagens e contagem de pixels.

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   python-package:
-    name: Python package
+    name: Python package (CLI + Web)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   executables:
-    name: Executable (${{ matrix.binary_name }})
+    name: Desktop Executable (${{ matrix.artifact_name }})
     needs: python-package
     runs-on: ${{ matrix.os }}
     strategy:
@@ -60,16 +60,16 @@ jobs:
         include:
           - os: windows-latest
             binary_name: rex-windows-x64
-            archive_name: rex-windows-x64.zip
+            artifact_name: rex-windows-x64.exe
           - os: ubuntu-latest
             binary_name: rex-linux-x64
-            archive_name: rex-linux-x64.tar.gz
+            artifact_name: rex-linux-x64
           - os: macos-15-intel
-            binary_name: rex-macos-x64
-            archive_name: rex-macos-x64.tar.gz
+            binary_name: REX
+            artifact_name: rex-macos-x64.dmg
           - os: macos-latest
-            binary_name: rex-macos-arm64
-            archive_name: rex-macos-arm64.tar.gz
+            binary_name: REX
+            artifact_name: rex-macos-arm64.dmg
 
     steps:
       - uses: actions/checkout@v4
@@ -78,42 +78,71 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Install Tk on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-tk
-
       - name: Install application and PyInstaller
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[test]" pyinstaller
 
-      - name: Test and bundle application
-        run: |
-          python -m pytest -q
-          python -m PyInstaller --noconfirm --clean --onedir --console --name ${{ matrix.binary_name }} --collect-all rapidocr_onnxruntime --collect-all onnxruntime --collect-all customtkinter --collect-data rex --hidden-import rex.ui.desktop --hidden-import rex.ui.web rex/__main__.py
+      - name: Run automated tests
+        run: python -m pytest -q
 
-      - name: Smoke test and archive Windows executable
+      - name: Bundle Windows standalone GUI executable (.exe)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "dist/${{ matrix.binary_name }}/${{ matrix.binary_name }}.exe" --version
-          & "dist/${{ matrix.binary_name }}/${{ matrix.binary_name }}.exe" --help
-          Compress-Archive -Path "dist/${{ matrix.binary_name }}" -DestinationPath "${{ matrix.archive_name }}"
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name ${{ matrix.binary_name }} `
+            --collect-all rapidocr_onnxruntime `
+            --collect-all onnxruntime `
+            --collect-all flet `
+            --collect-all flet_desktop `
+            --exclude-module flet_web `
+            --collect-data rex `
+            --hidden-import rex.ui.app `
+            rex/ui/desktop_entry.py
+          $env:REX_SELF_TEST = "1"
+          & "dist/${{ matrix.binary_name }}.exe"
+          Copy-Item "dist/${{ matrix.binary_name }}.exe" "${{ matrix.artifact_name }}"
 
-      - name: Smoke test and archive Unix executable
-        if: runner.os != 'Windows'
+      - name: Bundle Linux standalone GUI executable
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          "dist/${{ matrix.binary_name }}/${{ matrix.binary_name }}" --version
-          "dist/${{ matrix.binary_name }}/${{ matrix.binary_name }}" --help
-          tar -czf "${{ matrix.archive_name }}" -C dist "${{ matrix.binary_name }}"
+          python -m PyInstaller --noconfirm --clean --onefile --windowed \
+            --name ${{ matrix.binary_name }} \
+            --collect-all rapidocr_onnxruntime \
+            --collect-all onnxruntime \
+            --collect-all flet \
+            --collect-all flet_desktop \
+            --exclude-module flet_web \
+            --collect-data rex \
+            --hidden-import rex.ui.app \
+            rex/ui/desktop_entry.py
+          chmod +x "dist/${{ matrix.binary_name }}"
+          REX_SELF_TEST=1 "./dist/${{ matrix.binary_name }}"
+          cp "dist/${{ matrix.binary_name }}" "${{ matrix.artifact_name }}"
+
+      - name: Bundle macOS native GUI application (.dmg)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed \
+            --name "${{ matrix.binary_name }}" \
+            --collect-all rapidocr_onnxruntime \
+            --collect-all onnxruntime \
+            --collect-all flet \
+            --collect-all flet_desktop \
+            --exclude-module flet_web \
+            --collect-data rex \
+            --hidden-import rex.ui.app \
+            rex/ui/desktop_entry.py
+          REX_SELF_TEST=1 "./dist/${{ matrix.binary_name }}.app/Contents/MacOS/${{ matrix.binary_name }}"
+          hdiutil create -volname "REX" -srcfolder "dist/${{ matrix.binary_name }}.app" -ov -format UDZO "${{ matrix.artifact_name }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.binary_name }}
-          path: ${{ matrix.archive_name }}
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_name }}
           if-no-files-found: error
 
   publish:
@@ -126,14 +155,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: rex-*
+          pattern: rex*
           path: release-assets
           merge-multiple: true
 
       - name: Generate SHA-256 checksums
         run: |
           cd release-assets
-          sha256sum *.zip *.tar.gz *.whl > SHA256SUMS.txt
+          sha256sum rex-windows-x64.exe rex-linux-x64 *.dmg *.whl *.tar.gz > SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
         with:
