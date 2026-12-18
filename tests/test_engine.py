@@ -240,3 +240,57 @@ def test_unrecognized_micrograph_label_stops_export(tmp_path: Path, unrecognized
 
     assert engine.last_export_paths is None
     assert list(output_dir.glob("*")) == []
+
+
+def test_extract_bytes_parses_in_memory_without_disk_file():
+    relationships = """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Target="media/image1.png"/>
+    </Relationships>"""
+    document = """<w:document
+      xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+      xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+      <w:body>
+        <w:p><a:blip r:embed="rId1"/></w:p>
+        <w:tbl>
+          <w:tr><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc></w:tr>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>O</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>K series</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>53.26</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>0.21</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>66.67</w:t></w:r></w:p></w:tc>
+          </w:tr>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>Si</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>K series</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>46.74</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>0.18</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>33.33</w:t></w:r></w:p></w:tc>
+          </w:tr>
+        </w:tbl>
+      </w:body>
+    </w:document>"""
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("word/_rels/document.xml.rels", relationships)
+        archive.writestr("word/document.xml", document)
+        archive.writestr("word/media/image1.png", _make_png_bytes())
+
+    fake_ocr = lambda _arr: ([([[0, 0], [1, 0], [1, 1], [0, 1]], "A02 interno 071816", 0.99)], None)
+    engine = EDSExtractorEngine(ocr_factory=lambda: fake_ocr)
+    result = engine.extract_bytes(buffer.getvalue(), source_name="laudo_memoria.docx")
+
+    assert len(result.samples) == 1
+    assert result.samples.loc[0, "SampleName"] == "A02 interno 071816"
+    assert result.data["Elemento"].tolist() == ["O", "Si"]
+
+    with pytest.raises(InvalidDocumentError, match="vazio"):
+        engine.extract_bytes(b"", source_name="vazio.docx")
+
+    with pytest.raises(InvalidDocumentError, match="não é um DOCX válido"):
+        engine.extract_bytes(b"corrompido", source_name="corrompido.docx")
+
+    with pytest.raises(InvalidDocumentError, match="arquivo .docx válido"):
+        engine.extract_bytes(buffer.getvalue(), source_name="../escape.docx")

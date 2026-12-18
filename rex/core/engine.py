@@ -20,7 +20,13 @@ from rex.errors import (
 )
 from rex.exporter import export_result
 from rex.models import ExportPaths, ExtractionResult
-from rex.security import DocumentLimits, validate_archive, validate_document_file
+from rex.security import (
+    DocumentLimits,
+    validate_archive,
+    validate_document_bytes,
+    validate_document_file,
+    validate_upload_filename,
+)
 from rex.workbook import WORKBOOK_MODE_CONSOLIDATED
 
 # Deve ser definido antes do primeiro import do ONNX Runtime.
@@ -128,17 +134,42 @@ class EDSExtractorEngine:
 
         self._emit_status(f"Lendo documento em memória: {document_path.name}", status_callback)
         try:
-            return self._extract_openxml(document_path, status_callback)
-        except OCRInitializationError:
+            with zipfile.ZipFile(document_path, "r") as archive:
+                return self._extract_openxml_archive(archive, status_callback)
+        except (OCRInitializationError, DocumentLimitError, InvalidDocumentError):
             raise
         except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
             raise InvalidDocumentError(
                 f"O arquivo '{document_path.name}' não é um DOCX válido ou está corrompido."
             ) from exc
 
-    def _extract_openxml(
+    def extract_bytes(
             self,
-            document_path: Path,
+            docx_bytes: bytes | bytearray | memoryview,
+            source_name: str = "laudo.docx",
+            status_callback: Callable[[str], None] | None = None,
+    ) -> ExtractionResult:
+        """Extrai e estrutura os dados diretamente de um buffer DOCX em memória."""
+        try:
+            safe_name = validate_upload_filename(source_name)
+        except ValueError as exc:
+            raise InvalidDocumentError(str(exc)) from exc
+
+        validate_document_bytes(docx_bytes, self.limits)
+        self._emit_status(f"Lendo documento em memória: {safe_name}", status_callback)
+        try:
+            with zipfile.ZipFile(io.BytesIO(docx_bytes), "r") as archive:
+                return self._extract_openxml_archive(archive, status_callback)
+        except (OCRInitializationError, DocumentLimitError, InvalidDocumentError):
+            raise
+        except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+            raise InvalidDocumentError(
+                f"O arquivo '{safe_name}' não é um DOCX válido ou está corrompido."
+            ) from exc
+
+    def _extract_openxml_archive(
+            self,
+            archive: zipfile.ZipFile,
             status_callback: Callable[[str], None] | None,
     ) -> ExtractionResult:
         word_namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -151,90 +182,89 @@ class EDSExtractorEngine:
         last_point_id = 0
         sample_counter = 0
 
-        with zipfile.ZipFile(document_path, "r") as archive:
-            validate_archive(archive, self.limits)
-            relationships = ET.fromstring(archive.read("word/_rels/document.xml.rels"))
-            relationship_map = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
-            id_to_target = {
-                relationship.get("Id"): relationship.get("Target")
-                for relationship in relationships.findall(".//r:Relationship", relationship_map)
-            }
-            document = ET.fromstring(archive.read("word/document.xml"))
-            archive_members = set(archive.namelist())
+        validate_archive(archive, self.limits)
+        relationships = ET.fromstring(archive.read("word/_rels/document.xml.rels"))
+        relationship_map = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
+        id_to_target = {
+            relationship.get("Id"): relationship.get("Target")
+            for relationship in relationships.findall(".//r:Relationship", relationship_map)
+        }
+        document = ET.fromstring(archive.read("word/document.xml"))
+        archive_members = set(archive.namelist())
 
-            for element_node in document.iter():
-                tag = element_node.tag.split("}")[-1]
-                if tag == "blip":
-                    relationship_id = element_node.get(f"{{{relationship_namespace}}}embed")
-                    target = id_to_target.get(relationship_id)
-                    if target and target.startswith("media/"):
-                        image_path = f"word/{target}"
-                        if image_path in archive_members:
-                            ocr_candidate, detected_name = self._extract_sample_from_image(archive.read(image_path))
-                            if not ocr_candidate:
-                                continue
-                            current_sample = detected_name
-                            current_image = target
-                            series_id = 1
-                            last_point_id = 0
-                            if current_sample is None:
-                                continue
-                            sample_counter += 1
-                            samples_meta.append(
-                                {
-                                    "SampleIndex": sample_counter,
-                                    "SampleName": current_sample,
-                                    "ImageFile": current_image,
-                                }
-                            )
-                            self._emit_status(
-                                f"  [Amostra {sample_counter}] Detectada: "
-                                f"'{current_sample}' ({target})",
-                                status_callback,
-                            )
-                elif tag == "tbl" and current_image:
-                    first_cell = element_node.find(f".//{{{word_namespace}}}tc")
-                    first_text = "".join(first_cell.itertext()).strip() if first_cell is not None else ""
-                    if not first_text.isdigit():
+        for element_node in document.iter():
+            tag = element_node.tag.split("}")[-1]
+            if tag == "blip":
+                relationship_id = element_node.get(f"{{{relationship_namespace}}}embed")
+                target = id_to_target.get(relationship_id)
+                if target and target.startswith("media/"):
+                    image_path = f"word/{target}"
+                    if image_path in archive_members:
+                        ocr_candidate, detected_name = self._extract_sample_from_image(archive.read(image_path))
+                        if not ocr_candidate:
+                            continue
+                        current_sample = detected_name
+                        current_image = target
+                        series_id = 1
+                        last_point_id = 0
+                        if current_sample is None:
+                            continue
+                        sample_counter += 1
+                        samples_meta.append(
+                            {
+                                "SampleIndex": sample_counter,
+                                "SampleName": current_sample,
+                                "ImageFile": current_image,
+                            }
+                        )
+                        self._emit_status(
+                            f"  [Amostra {sample_counter}] Detectada: "
+                            f"'{current_sample}' ({target})",
+                            status_callback,
+                        )
+            elif tag == "tbl" and current_image:
+                first_cell = element_node.find(f".//{{{word_namespace}}}tc")
+                first_text = "".join(first_cell.itertext()).strip() if first_cell is not None else ""
+                if not first_text.isdigit():
+                    continue
+
+                point_id = int(first_text)
+                if point_id <= last_point_id:
+                    series_id += 1
+                last_point_id = point_id
+
+                for row in element_node.findall(f"{{{word_namespace}}}tr"):
+                    cells = row.findall(f"{{{word_namespace}}}tc")
+                    texts = ["".join(cell.itertext()).strip() for cell in cells]
+                    joined = " ".join(texts).lower()
+                    if not joined or "element" in joined or "total" in joined or "elemento" in joined:
                         continue
 
-                    point_id = int(first_text)
-                    if point_id <= last_point_id:
-                        series_id += 1
-                    last_point_id = point_id
-
-                    for row in element_node.findall(f"{{{word_namespace}}}tr"):
-                        cells = row.findall(f"{{{word_namespace}}}tc")
-                        texts = ["".join(cell.itertext()).strip() for cell in cells]
-                        joined = " ".join(texts).lower()
-                        if not joined or "element" in joined or "total" in joined or "elemento" in joined:
-                            continue
-
-                        element = texts[0] if texts else ""
-                        line_type = texts[1] if len(texts) > 1 else ""
-                        numbers = re.findall(r"\d+\.\d+|\d+", " ".join(texts[2:]))
-                        weight = numbers[0] if numbers else ""
-                        sigma = numbers[1] if len(numbers) > 1 else ""
-                        atomic = numbers[2] if len(numbers) > 2 else ""
-                        if element and element.isalpha() and len(element) <= 3:
-                            if current_sample is None:
-                                raise InvalidDocumentError(
-                                    f"O OCR não reconheceu o rótulo da micrografia '{current_image}'. "
-                                    f"Não foi possível associar as medições do ponto {point_id} a uma amostra."
-                                )
-                            all_rows.append(
-                                {
-                                    "Amostra": current_sample,
-                                    "Micrografia": current_image,
-                                    "Serie": series_id,
-                                    "Ponto": point_id,
-                                    "Elemento": element,
-                                    "TipoLinha": line_type,
-                                    "PercentualPeso": weight,
-                                    "SigmaPeso": sigma,
-                                    "PercentualAtomico": atomic,
-                                }
+                    element = texts[0] if texts else ""
+                    line_type = texts[1] if len(texts) > 1 else ""
+                    numbers = re.findall(r"\d+\.\d+|\d+", " ".join(texts[2:]))
+                    weight = numbers[0] if numbers else ""
+                    sigma = numbers[1] if len(numbers) > 1 else ""
+                    atomic = numbers[2] if len(numbers) > 2 else ""
+                    if element and element.isalpha() and len(element) <= 3:
+                        if current_sample is None:
+                            raise InvalidDocumentError(
+                                f"O OCR não reconheceu o rótulo da micrografia '{current_image}'. "
+                                f"Não foi possível associar as medições do ponto {point_id} a uma amostra."
                             )
+                        all_rows.append(
+                            {
+                                "Amostra": current_sample,
+                                "Micrografia": current_image,
+                                "Serie": series_id,
+                                "Ponto": point_id,
+                                "Elemento": element,
+                                "TipoLinha": line_type,
+                                "PercentualPeso": weight,
+                                "SigmaPeso": sigma,
+                                "PercentualAtomico": atomic,
+                            }
+                        )
 
         data = pd.DataFrame(all_rows)
         samples = pd.DataFrame(samples_meta)

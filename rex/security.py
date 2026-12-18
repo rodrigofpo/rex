@@ -20,12 +20,44 @@ class DocumentLimits:
     max_compression_ratio: float = 500.0
 
 
+def validate_upload_filename(filename: object) -> str:
+    """Aceita apenas um nome DOCX simples, sem componentes de caminho."""
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or len(filename) > 255
+        or filename.startswith("~$")
+        or filename in {".", ".."}
+        or "/" in filename
+        or "\\" in filename
+        or "\x00" in filename
+        or Path(filename).suffix.lower() != ".docx"
+    ):
+        raise ValueError("Selecione um arquivo .docx válido.")
+    return filename
+
+
 def validate_document_file(path: Path, limits: DocumentLimits) -> None:
     """Rejeita arquivos grandes antes mesmo de abrir o contêiner ZIP."""
     file_size = path.stat().st_size
     if file_size > limits.max_file_bytes:
         raise DocumentLimitError(
             f"O documento possui {file_size / (1024 * 1024):.1f} MB; "
+            f"o limite é {limits.max_file_bytes / (1024 * 1024):.0f} MB."
+        )
+
+
+def validate_document_bytes(
+    payload: bytes | bytearray | memoryview,
+    limits: DocumentLimits,
+) -> None:
+    """Valida um buffer DOCX em memória antes de abrir o contêiner ZIP."""
+    byte_length = len(payload)
+    if byte_length == 0:
+        raise InvalidDocumentError("O documento DOCX está vazio.")
+    if byte_length > limits.max_file_bytes:
+        raise DocumentLimitError(
+            f"O documento possui {byte_length / (1024 * 1024):.1f} MB; "
             f"o limite é {limits.max_file_bytes / (1024 * 1024):.0f} MB."
         )
 
