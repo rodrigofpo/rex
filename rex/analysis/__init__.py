@@ -1,6 +1,9 @@
-"""Domínio químico hierárquico e contratos de inferência de compostos do REX."""
+"""Domínio químico hierárquico e motor de inferência de compostos do REX."""
 
+from rex.analysis.catalog import CompoundCatalog, CompoundEntry
 from rex.analysis.contracts import (
+    COATING_PRESETS,
+    AnalysisConfig,
     AnalysisReport,
     CompoundCandidate,
     CompoundDecisionModel,
@@ -11,6 +14,7 @@ from rex.analysis.contracts import (
     SampleCompoundCandidate,
     analyze_hierarchy,
 )
+from rex.analysis.engine import HybridCompoundDecisionModel
 from rex.analysis.hierarchy import (
     EDSPoint,
     EDSSample,
@@ -19,12 +23,17 @@ from rex.analysis.hierarchy import (
 )
 
 __all__ = [
+    "AnalysisConfig",
     "AnalysisReport",
+    "COATING_PRESETS",
     "CompoundCandidate",
+    "CompoundCatalog",
     "CompoundDecisionModel",
+    "CompoundEntry",
     "EDSPoint",
     "EDSSample",
     "ElementMeasurement",
+    "HybridCompoundDecisionModel",
     "NullCompoundAnalyzer",
     "PhaseRole",
     "PointCompoundAnalysis",

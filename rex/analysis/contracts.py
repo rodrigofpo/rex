@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 from rex.analysis.hierarchy import EDSPoint, EDSSample
@@ -14,6 +15,36 @@ PhaseRole = Literal[
     "inclusao_localizada",
     "traco",
 ]
+
+COATING_PRESETS: dict[str, frozenset[str]] = {
+    "none": frozenset(),
+    "C": frozenset({"C"}),
+    "Au": frozenset({"Au"}),
+    "Au-Pd": frozenset({"Au", "Pd"}),
+    "Pt": frozenset({"Pt"}),
+}
+
+
+@dataclass(frozen=True)
+class AnalysisConfig:
+    """Parâmetros de inferência de compostos (recobrimento, NNLS e catálogo extra)."""
+
+    coating_preset: str = "none"
+    extra_ignored_elements: frozenset[str] = frozenset()
+    custom_catalog_path: Path | None = None
+    enable_mixture_nnls: bool = True
+    min_element_atomic_pct: float = 0.35
+
+    def __post_init__(self) -> None:
+        if self.coating_preset not in COATING_PRESETS:
+            available = ", ".join(COATING_PRESETS)
+            raise ValueError(
+                f"Preset de recobrimento inválido '{self.coating_preset}'. Opções: {available}."
+            )
+
+    @property
+    def ignored_elements(self) -> frozenset[str]:
+        return COATING_PRESETS[self.coating_preset] | self.extra_ignored_elements
 
 
 @dataclass(frozen=True)
@@ -27,6 +58,7 @@ class CompoundCandidate:
     matched_elements: frozenset[str]
     unexplained_elements: frozenset[str]
     rationale: str = ""
+    estimated_fraction: float | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +90,7 @@ class SampleCompoundAnalysis:
     point_analyses: tuple[PointCompoundAnalysis, ...] = ()
     probable_compounds: tuple[SampleCompoundCandidate, ...] = ()
     warnings: tuple[str, ...] = ()
+    cluster_count: int = 0
 
 
 @dataclass(frozen=True)
