@@ -68,22 +68,23 @@ def run_extract(args):
 
 
 def run_web(args):
-    from rex.ui.web import launch_web_app
+    try:
+        from rex.ui.app import launch_web_app
+    except ImportError as exc:
+        print(f"\n[ERRO] Dependências da interface Web (Flet) não estão instaladas: {exc}")
+        print("  • Instale com: python -m pip install 'flet>=1.1.0' 'flet-web>=1.1.0'\n")
+        sys.exit(1)
     launch_web_app(port=args.port, open_browser=not args.no_browser)
 
 
 def run_desktop(_args):
     try:
-        from rex.ui.desktop import launch_desktop_app
-        launch_desktop_app()
-    except ImportError as e:
-        if "tkinter" in str(e).lower():
-            print("\n[ERRO] O módulo 'tkinter' não está instalado no seu sistema.")
-            print("  • No Fedora Linux: execute 'sudo dnf install python3-tkinter'")
-            print("  • No Ubuntu/Debian: execute 'sudo apt install python3-tk'")
-            print("  • Dica: Você também pode usar a interface Web com 'rex web' (não precisa de tkinter)!\n")
-            sys.exit(1)
-        raise e
+        from rex.ui.app import launch_desktop_app
+    except ImportError as exc:
+        print(f"\n[ERRO] Dependências da interface Desktop (Flet) não estão instaladas: {exc}")
+        print("  • Instale com: python -m pip install 'flet>=1.1.0' 'flet-desktop>=1.1.0'\n")
+        sys.exit(1)
+    launch_desktop_app()
 
 
 def main():
@@ -108,13 +109,16 @@ def main():
     parser_extract.set_defaults(func=run_extract)
 
     # Comando 'web'
-    parser_web = subparsers.add_parser("web", help="Iniciar a interface Web local no navegador")
+    parser_web = subparsers.add_parser(
+        "web",
+        help="Iniciar a interface Web local no navegador (Flet Web, opção CLI)",
+    )
     parser_web.add_argument("-p", "--port", type=int, default=8085, help="Porta local do servidor (padrão: 8085)")
     parser_web.add_argument("--no-browser", action="store_true", help="Não abrir o navegador automaticamente")
     parser_web.set_defaults(func=run_web)
 
-    # Comando 'gui' / 'desktop'
-    parser_gui = subparsers.add_parser("gui", help="Iniciar a interface gráfica Desktop (CustomTkinter)")
+    # Comando 'gui'
+    parser_gui = subparsers.add_parser("gui", help="Iniciar a interface gráfica Desktop (Flet)")
     parser_gui.set_defaults(func=run_desktop)
 
     args = parser.parse_args()
