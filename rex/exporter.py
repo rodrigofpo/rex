@@ -1,5 +1,7 @@
 """Persistência dos resultados extraídos pelo REX."""
 
+from __future__ import annotations
+
 import logging
 import os
 import shutil
@@ -7,10 +9,14 @@ import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rex.errors import ExportError
 from rex.models import ExportPaths, ExtractionResult
 from rex.workbook import WORKBOOK_MODE_CONSOLIDATED, safe_spreadsheet_frame, write_excel_workbook
+
+if TYPE_CHECKING:
+    from rex.analysis.contracts import AnalysisReport
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +26,7 @@ def export_result(
         output_dir: str | Path,
         source_path: str | Path,
         workbook_mode: str = WORKBOOK_MODE_CONSOLIDATED,
+        analysis: AnalysisReport | None = None,
 ) -> ExportPaths:
     """Grava Excel e CSV sem acoplar persistência ao parser OpenXML/OCR."""
     output_path = Path(output_dir)
@@ -40,6 +47,7 @@ def export_result(
                 result.samples,
                 temporary_excel,
                 workbook_mode,
+                analysis=analysis,
             )
             safe_spreadsheet_frame(result.data).to_csv(
                 temporary_csv, index=False, encoding="utf-8-sig"

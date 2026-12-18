@@ -10,7 +10,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from rex.analysis.contracts import AnalysisReport, CompoundDecisionModel, analyze_hierarchy
+from rex.analysis.contracts import (
+    AnalysisConfig,
+    AnalysisReport,
+    CompoundDecisionModel,
+    analyze_hierarchy,
+)
+from rex.analysis.engine import HybridCompoundDecisionModel
 from rex.analysis.hierarchy import EDSSample, build_sample_hierarchy
 from rex.core.engine import EDSExtractorEngine
 from rex.errors import (
@@ -65,6 +71,8 @@ class ExtractionRequest:
     workbook_mode: str = WORKBOOK_MODE_CONSOLIDATED
     source_path: Path | None = None
     source_bytes: bytes | None = None
+    coating_preset: str = "none"
+    custom_catalog_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -154,7 +162,18 @@ class ExtractionService:
         if status_callback:
             status_callback("Estruturando amostras e pontos EDS…")
         hierarchy = build_sample_hierarchy(result)
-        analysis = analyze_hierarchy(hierarchy, self.decision_model)
+
+        if status_callback:
+            status_callback("Inferindo compostos mais prováveis por ponto e amostra…")
+        if self.decision_model is not None:
+            active_model = self.decision_model
+        else:
+            config = AnalysisConfig(
+                coating_preset=request.coating_preset,
+                custom_catalog_path=request.custom_catalog_path,
+            )
+            active_model = HybridCompoundDecisionModel(config=config)
+        analysis = analyze_hierarchy(hierarchy, active_model)
 
         if status_callback:
             status_callback("Gerando arquivos XLSX e CSV…")
@@ -163,6 +182,7 @@ class ExtractionService:
             output_dir=request.output_dir,
             source_path=request.source_name,
             workbook_mode=request.workbook_mode,
+            analysis=analysis,
         )
 
         elapsed = time.perf_counter() - started_at

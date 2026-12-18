@@ -141,6 +141,53 @@ def test_second_replacement_failure_restores_previous_pair(tmp_path: Path, monke
     assert previous_csv.read_text(encoding="utf-8") == "csv-anterior"
 
 
+def test_export_with_coating_analysis_preserves_raw_csv_and_adds_excel_compound_sheets(tmp_path: Path):
+    from rex.analysis import (
+        AnalysisConfig,
+        HybridCompoundDecisionModel,
+        analyze_hierarchy,
+        build_sample_hierarchy,
+    )
+
+    result = ExtractionResult(
+        data=pd.DataFrame(
+            [
+                ("A01", "media/image1.png", 1, 1, "Si", "K series", 40.0, 0.2, 30.0),
+                ("A01", "media/image1.png", 1, 1, "O", "K series", 50.0, 0.2, 60.0),
+                ("A01", "media/image1.png", 1, 1, "Au", "M series", 10.0, 0.3, 10.0),
+            ],
+            columns=[
+                "Amostra",
+                "Micrografia",
+                "Serie",
+                "Ponto",
+                "Elemento",
+                "TipoLinha",
+                "PercentualPeso",
+                "SigmaPeso",
+                "PercentualAtomico",
+            ],
+        ),
+        samples=pd.DataFrame([{"SampleIndex": 1, "SampleName": "A01", "ImageFile": "media/image1.png"}]),
+    )
+    hierarchy = build_sample_hierarchy(result)
+    analysis = analyze_hierarchy(hierarchy, HybridCompoundDecisionModel(AnalysisConfig(coating_preset="Au")))
+
+    paths = export_result(result, tmp_path, source_path="laudo.docx", analysis=analysis)
+
+    csv_df = pd.read_csv(paths.csv)
+    assert "Au" in csv_df["Elemento"].tolist()  # Dados brutos preservados no CSV
+
+    workbook = load_workbook(paths.excel, read_only=True)
+    try:
+        assert "CompostosAmostras" in workbook.sheetnames
+        assert "CompostosPorPonto" in workbook.sheetnames
+        row2 = list(workbook["CompostosAmostras"].iter_rows(min_row=2, max_row=2, values_only=True))[0]
+        assert row2[2] == "SiO2"
+    finally:
+        workbook.close()
+
+
 class _fixed_datetime:
     @staticmethod
     def now():

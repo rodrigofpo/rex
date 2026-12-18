@@ -87,10 +87,20 @@ def test_extraction_service_executes_from_local_path(tmp_path: Path):
     assert outcome.rows_count == 2
     assert outcome.elements_detected == ("O", "Si")
     assert len(outcome.hierarchy) == 1
-    assert outcome.analysis.is_placeholder is True
+    assert outcome.analysis.is_placeholder is False
+    assert outcome.analysis.samples[0].probable_compounds[0].formula == "SiO2"
     assert outcome.paths.excel.is_file()
     assert outcome.paths.csv.is_file()
     assert any("XLSX" in msg for msg in statuses)
+
+    from openpyxl import load_workbook
+
+    wb = load_workbook(outcome.paths.excel, read_only=True)
+    try:
+        assert "CompostosAmostras" in wb.sheetnames
+        assert "CompostosPorPonto" in wb.sheetnames
+    finally:
+        wb.close()
 
 
 def test_extraction_service_executes_from_memory_bytes(tmp_path: Path):

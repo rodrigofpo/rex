@@ -4,12 +4,9 @@ Interface de Linha de Comando (CLI) unificada para o REX.
 
 import sys
 import argparse
-import time
 from pathlib import Path
 from rex import __version__
-from rex.core.engine import EDSExtractorEngine
 from rex.errors import REXError
-from rex.models import count_eds_points
 
 
 def run_extract(args):
@@ -19,45 +16,83 @@ def run_extract(args):
         sys.exit(1)
 
     output_dir = Path(args.output) if args.output else docx_path.parent
+    custom_catalog = Path(args.catalog) if getattr(args, "catalog", None) else None
+    coating_preset = getattr(args, "coating", "none")
 
     print("=" * 65)
     print(f"  REX v{__version__} — MEV-EDS REPORT EXTRACTOR")
     print("=" * 65)
     print(f"Arquivo de entrada: {docx_path.name} ({docx_path.stat().st_size / (1024 * 1024):.1f} MB)")
     print(f"Diretório de saída: {output_dir.resolve()}")
+    if coating_preset != "none":
+        print(f"Recobrimento descontado na inferência: {coating_preset}")
     print("-" * 65)
 
-    t0 = time.time()
-    engine = EDSExtractorEngine()
+    from rex.services.workflow import ExtractionRequest, ExtractionService
 
+    service = ExtractionService()
     try:
-        df_dados, df_amostras = engine.process(
-            docx_path,
-            output_dir=output_dir,
-            workbook_mode=args.workbook_mode,
+        outcome = service.execute(
+            ExtractionRequest(
+                source_name=docx_path.name,
+                source_path=docx_path,
+                output_dir=output_dir,
+                workbook_mode=args.workbook_mode,
+                coating_preset=coating_preset,
+                custom_catalog_path=custom_catalog,
+            ),
             status_callback=print,
         )
-        elapsed = time.time() - t0
+        df_dados = outcome.result.data
+
+        print("\n[Exportação Concluída]")
+        print(f"  -> Excel: {outcome.paths.excel.resolve()}")
+        print(f"  -> CSV:   {outcome.paths.csv.resolve()}")
 
         print("\n" + "=" * 65)
         print("  RESUMO DA EXTRAÇÃO")
         print("=" * 65)
-        print(f"Tempo total gasto:        {elapsed:.2f} segundos")
-        print(f"Total de Amostras Lidas:   {len(df_amostras)}")
-        print(f"Total de Linhas Químicas:  {len(df_dados)}")
+        print(f"Tempo total gasto:        {outcome.elapsed_seconds:.2f} segundos")
+        print(f"Total de Amostras Lidas:   {outcome.samples_count}")
+        print(f"Total de Linhas Químicas:  {outcome.rows_count}")
 
         if not df_dados.empty:
-            elementos = sorted(map(str, df_dados["Elemento"].unique().tolist()))
-            pontos = count_eds_points(df_dados)
-            print(f"Elementos Detectados:     {', '.join(elementos)}")
-            print(f"Total de Pontos EDS:      {pontos}")
+            print(f"Elementos Detectados:     {', '.join(outcome.elements_detected)}")
+            print(f"Total de Pontos EDS:      {outcome.points_count}")
             print("\nPrévia dos primeiros registros:")
-            print(df_dados[['Amostra', 'Serie', 'Ponto', 'Elemento', 'PercentualPeso', 'PercentualAtomico']].head(
-                10).to_string(index=False))
+            print(
+                df_dados[
+                    ["Amostra", "Serie", "Ponto", "Elemento", "PercentualPeso", "PercentualAtomico"]
+                ]
+                .head(10)
+                .to_string(index=False)
+            )
+
+        if outcome.analysis.samples:
+            print("\n" + "=" * 65)
+            print("  COMPOSTOS MAIS PROVÁVEIS POR AMOSTRA")
+            print("=" * 65)
+            for sample_analysis in outcome.analysis.samples:
+                print(
+                    f"\n• {sample_analysis.sample.sample_name} "
+                    f"({sample_analysis.sample.point_count} ponto(s), "
+                    f"{sample_analysis.cluster_count} cluster(es)):"
+                )
+                if sample_analysis.probable_compounds:
+                    for cand in sample_analysis.probable_compounds[:4]:
+                        pts = ", ".join(f"S{s}·P{p}" for s, p in cand.supporting_points)
+                        print(
+                            f"    - {cand.formula} ({cand.name}): "
+                            f"{cand.probability * 100:.0f}% [{cand.role}] · pontos: {pts}"
+                        )
+                else:
+                    print("    - Nenhum composto identificado com confiança suficiente.")
+                for warning in sample_analysis.warnings:
+                    print(f"    [Aviso] {warning}")
 
         print("\n[OK] Extração finalizada com sucesso!")
 
-    except REXError as exc:
+    except (REXError, ValueError, FileNotFoundError) as exc:
         print(f"\n[ERRO] {exc}")
         sys.exit(1)
     except Exception as exc:
@@ -105,6 +140,16 @@ def main():
         choices=("consolidated", "per-sample"),
         default="consolidated",
         help="Estrutura do Excel: consolidada ou uma planilha por amostra",
+    )
+    parser_extract.add_argument(
+        "--coating",
+        choices=("none", "C", "Au", "Au-Pd", "Pt"),
+        default="none",
+        help="Recobrimento/metalização condutora a descontar apenas na inferência de compostos",
+    )
+    parser_extract.add_argument(
+        "--catalog",
+        help="Caminho opcional para catálogo JSON adicional de compostos de referência",
     )
     parser_extract.set_defaults(func=run_extract)
 

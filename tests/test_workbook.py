@@ -116,3 +116,52 @@ def test_rejects_unknown_workbook_mode():
         assert "Modo de pasta de trabalho inválido" in str(exc)
     else:
         raise AssertionError("O modo inválido deveria ser rejeitado.")
+
+
+def test_writes_compound_analysis_sheets_when_active_report_provided(tmp_path: Path):
+    from rex.analysis import HybridCompoundDecisionModel, analyze_hierarchy, build_sample_hierarchy
+    from rex.models import ExtractionResult
+
+    data = pd.DataFrame(
+        [
+            ("=A01", "media/image1.png", 1, 1, "Si", "K series", 46.7, 0.2, 33.3),
+            ("=A01", "media/image1.png", 1, 1, "O", "K series", 53.3, 0.2, 66.7),
+        ],
+        columns=[
+            "Amostra",
+            "Micrografia",
+            "Serie",
+            "Ponto",
+            "Elemento",
+            "TipoLinha",
+            "PercentualPeso",
+            "SigmaPeso",
+            "PercentualAtomico",
+        ],
+    )
+    summary = pd.DataFrame([{"SampleIndex": 1, "SampleName": "=A01", "ImageFile": "media/image1.png"}])
+    hierarchy = build_sample_hierarchy(ExtractionResult(data=data, samples=summary))
+    analysis = analyze_hierarchy(hierarchy, HybridCompoundDecisionModel())
+
+    output = write_excel_workbook(
+        data,
+        summary,
+        tmp_path / "with_compounds.xlsx",
+        WORKBOOK_MODE_CONSOLIDATED,
+        analysis=analysis,
+    )
+
+    workbook = load_workbook(output, read_only=True, data_only=True)
+    try:
+        assert workbook.sheetnames == [
+            "DadosCompletos",
+            "AmostrasDetectadas",
+            "CompostosAmostras",
+            "CompostosPorPonto",
+        ]
+        comp_sheet = workbook["CompostosAmostras"]
+        row2 = list(comp_sheet.iter_rows(min_row=2, max_row=2, values_only=True))[0]
+        assert row2[0] == "'=A01"  # Protegido contra formula injection
+        assert row2[2] == "SiO2"
+    finally:
+        workbook.close()
