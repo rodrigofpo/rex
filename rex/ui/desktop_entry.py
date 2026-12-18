@@ -12,21 +12,32 @@ def run_self_test() -> int:
     import flet_desktop
 
     import rex
-    from rex.analysis import build_sample_hierarchy, contracts
+    from rex.analysis import (
+        CompoundCatalog,
+        HybridCompoundDecisionModel,
+        build_sample_hierarchy,
+        contracts,
+    )
     from rex.core.engine import EDSExtractorEngine
     from rex.services.workflow import ExtractionService
     from rex.ui.app import launch_desktop_app
 
+    catalog = CompoundCatalog.default()
     assert flet.__version__
     assert flet_desktop is not None
     assert EDSExtractorEngine is not None
     assert build_sample_hierarchy is not None
     assert contracts.NullCompoundAnalyzer is not None
+    assert len(catalog) >= 75
+    assert HybridCompoundDecisionModel(catalog=catalog) is not None
     assert ExtractionService is not None
     assert launch_desktop_app is not None
 
     if sys.stdout is not None:
-        print(f"REX Desktop OK ({rex.__version__} / Flet {flet.__version__})")
+        print(
+            f"REX Desktop OK ({rex.__version__} / Flet {flet.__version__} / "
+            f"{len(catalog)} compostos)"
+        )
     return 0
 
 

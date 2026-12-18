@@ -19,6 +19,22 @@ def _build_compounds_panel(
     is_placeholder: bool,
 ) -> ft.Container:
     """Exibe compostos prováveis da amostra ou resumo elementar pronto para o modelo."""
+    cluster_badge: list[ft.Control] = []
+    if sample_analysis is not None and sample_analysis.cluster_count > 0:
+        cluster_badge.append(
+            ft.Container(
+                bgcolor=COLORS["surface_muted"],
+                border_radius=6,
+                padding=ft.Padding.symmetric(horizontal=8, vertical=4),
+                content=ft.Text(
+                    f"{sample_analysis.cluster_count} domínio(s) composicional(is)",
+                    size=11,
+                    weight=ft.FontWeight.W_600,
+                    color=COLORS["text"],
+                ),
+            )
+        )
+
     body_controls: list[ft.Control] = [
         ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -30,20 +46,47 @@ def _build_compounds_panel(
                     weight=ft.FontWeight.BOLD,
                     color=COLORS["text"],
                 ),
-                ft.Container(
-                    bgcolor=COLORS["primary_soft"] if is_placeholder else COLORS["success_soft"],
-                    border_radius=6,
-                    padding=ft.Padding.symmetric(horizontal=10, vertical=4),
-                    content=ft.Text(
-                        "Pronto para o modelo de decisão" if is_placeholder else "Inferência ativa",
-                        size=11,
-                        weight=ft.FontWeight.BOLD,
-                        color=COLORS["primary_hover"] if is_placeholder else COLORS["success_text"],
-                    ),
+                ft.Row(
+                    spacing=6,
+                    controls=[
+                        *cluster_badge,
+                        ft.Container(
+                            bgcolor=COLORS["primary_soft"] if is_placeholder else COLORS["success_soft"],
+                            border_radius=6,
+                            padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                            content=ft.Text(
+                                "Pronto para o modelo de decisão" if is_placeholder else "Inferência ativa",
+                                size=11,
+                                weight=ft.FontWeight.BOLD,
+                                color=COLORS["primary_hover"] if is_placeholder else COLORS["success_text"],
+                            ),
+                        ),
+                    ],
                 ),
             ],
         )
     ]
+
+    if sample_analysis is not None and sample_analysis.warnings:
+        body_controls.append(
+            ft.Container(
+                bgcolor=COLORS["warning_soft"],
+                border_radius=8,
+                border=ft.Border.all(1, COLORS["warning_text"]),
+                padding=ft.Padding.all(10),
+                content=ft.Column(
+                    spacing=4,
+                    controls=[
+                        ft.Text(
+                            f"• {warning}",
+                            size=12,
+                            color=COLORS["warning_text"],
+                        )
+                        for warning in sample_analysis.warnings
+                    ],
+                ),
+            )
+        )
 
     if sample_analysis is not None and sample_analysis.probable_compounds:
         for candidate in sample_analysis.probable_compounds:
@@ -328,32 +371,82 @@ def _build_point_detail_panel(
         )
 
         if point_analysis is not None and point_analysis.candidates:
-            candidate_pills = [
-                ft.Container(
-                    bgcolor=COLORS["primary_soft"],
-                    border_radius=6,
-                    padding=ft.Padding.symmetric(horizontal=8, vertical=4),
-                    content=ft.Text(
-                        f"{cand.formula} ({cand.score * 100:.0f}%)",
-                        size=12,
-                        weight=ft.FontWeight.BOLD,
-                        font_family="monospace",
-                        color=COLORS["primary_hover"],
-                    ),
+            header_controls: list[ft.Control] = [
+                ft.Text(
+                    "Candidatos inferidos neste ponto",
+                    size=13,
+                    weight=ft.FontWeight.BOLD,
+                    color=COLORS["text"],
                 )
-                for cand in point_analysis.candidates
             ]
+            if point_analysis.is_likely_mixture:
+                header_controls.append(
+                    ft.Container(
+                        bgcolor=COLORS["warning_soft"],
+                        border_radius=6,
+                        padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                        content=ft.Text(
+                            "Mistura multifásica provável (NNLS)",
+                            size=11,
+                            weight=ft.FontWeight.BOLD,
+                            color=COLORS["warning_text"],
+                        ),
+                    )
+                )
+
+            candidate_cards: list[ft.Control] = []
+            for cand in point_analysis.candidates[:4]:
+                frac_badge = (
+                    f" · fração ~{cand.estimated_fraction * 100:.0f}%"
+                    if cand.estimated_fraction is not None
+                    else ""
+                )
+                candidate_cards.append(
+                    ft.Container(
+                        bgcolor=COLORS["surface_tinted"],
+                        border_radius=8,
+                        border=ft.Border.all(1, COLORS["border"]),
+                        padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+                        content=ft.Column(
+                            spacing=2,
+                            controls=[
+                                ft.Row(
+                                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                    controls=[
+                                        ft.Text(
+                                            f"{cand.formula} — {cand.name}",
+                                            size=12,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=COLORS["primary_hover"],
+                                        ),
+                                        ft.Text(
+                                            f"Score {cand.score * 100:.0f}%{frac_badge} · resíduo {cand.stoichiometric_residual:.3f}",
+                                            size=11,
+                                            font_family="monospace",
+                                            color=COLORS["text"],
+                                        ),
+                                    ],
+                                ),
+                                ft.Text(
+                                    cand.rationale or "Compatível com a estequiometria do ponto.",
+                                    size=11,
+                                    color=COLORS["muted"],
+                                ),
+                            ],
+                        ),
+                    )
+                )
+
             controls.append(
                 ft.Column(
-                    spacing=4,
+                    spacing=6,
                     controls=[
-                        ft.Text(
-                            "Candidatos locais deste ponto",
-                            size=12,
-                            weight=ft.FontWeight.BOLD,
-                            color=COLORS["text"],
+                        ft.Row(
+                            spacing=8,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=header_controls,
                         ),
-                        ft.Row(wrap=True, spacing=6, controls=candidate_pills),
+                        *candidate_cards,
                     ],
                 )
             )

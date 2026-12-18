@@ -56,9 +56,13 @@ flowchart TD
    - Imagens PNG `RGBA`/`LA` são compostas sobre fundo branco em memória antes do OCR, evitando texto preto sobre fundo preto.
 4. **Extração por `Path` ou Buffer em Memória (`extract_bytes`)**:
    - `EDSExtractorEngine.extract()` e `extract_bytes()` compartilham o mesmo parser OpenXML em memória sem gravar cópias temporárias de `.docx`.
-5. **Domínio Hierárquico e Contratos de Decisão de Compostos (`rex/analysis/`)**:
-   - `build_sample_hierarchy()` transforma `ExtractionResult` em entidades imutáveis `EDSSample → EDSPoint → ElementMeasurement` com fração atômica normalizada, razões estequiométricas (`atomic_ratio`, `oxygen_to_cations_ratio`) e frequência de elementos entre pontos.
-   - `CompoundDecisionModel` define o protocolo plugável para analisar simultaneamente os elementos de cada ponto e o conjunto de pontos da amostra (`NullCompoundAnalyzer` atua como padrão até o modelo químico ser plugado).
+5. **Motor Híbrido de Decisão de Compostos em 2 Níveis (`rex/analysis/`)**:
+   - `build_sample_hierarchy()` transforma `ExtractionResult` em entidades imutáveis `EDSSample → EDSPoint → ElementMeasurement` com fração atômica normalizada, razões estequiométricas e frequência inter-pontos.
+   - `HybridCompoundDecisionModel` (`rex/analysis/engine.py`) combina:
+     1. **Nível do Ponto**: pré-processamento com desconto opcional de metalização (`C`, `Au`, `Au-Pd`, `Pt`) sem alterar os dados brutos exportados, matching estequiométrico ponderado por `SigmaPeso` e fatores ZAF de elementos leves (`C`, `N`, `O`, `F`), e **decomposição linear não-negativa esparsa (NNLS em NumPy para até 3 fases coexistentes)** com penalidade de parcimônia para detectar misturas no volume de interação do feixe.
+     2. **Nível da Amostra**: clustering composicional *complete-linkage* entre os pontos da amostra e consolidação probabilística classificando cada composto em `matriz_principal`, `fase_secundaria`, `inclusao_localizada` ou `traco` com rastreabilidade dos pontos `(Serie, Ponto)`.
+   - Catálogo multidomínio extensível em `rex/analysis/compounds_catalog.json` (~99 fases com estequiometria observável em EDS $Z \ge 5$), aceitando arquivos JSON extras via `--catalog`.
+   - Os resultados são exibidos no Explorador Mestre-Detalhe da UI Flet, no resumo da CLI e nas abas `CompostosAmostras` e `CompostosPorPonto` do `.xlsx`.
 6. **Interface Unificada em Flet 1.1+ e Separação de Canais**:
    - Uma única base visual modular (`rex/ui/`) elimina a duplicação anterior entre `CustomTkinter` e `http.server`/`web.html`, removendo qualquer dependência de `tkinter`.
    - **Releases por plataforma**: compilam `rex/ui/desktop_entry.py` em modo `--windowed` sem `flet_web`, entregando somente o executável GUI nativo (`.exe`, `.dmg`, binário Linux).

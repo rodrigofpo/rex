@@ -9,7 +9,11 @@ from typing import Literal
 
 import pandas as pd
 
-from rex.analysis.contracts import PointCompoundAnalysis, SampleCompoundAnalysis
+from rex.analysis.contracts import (
+    COATING_PRESETS,
+    PointCompoundAnalysis,
+    SampleCompoundAnalysis,
+)
 from rex.analysis.hierarchy import EDSPoint, EDSSample
 from rex.services.workflow import (
     ExtractionOutcome,
@@ -50,6 +54,7 @@ class REXFletController:
         self.source_bytes: bytes | None = None
         self.output_dir: Path = self.default_output_dir
         self.workbook_mode: str = WORKBOOK_MODE_CONSOLIDATED
+        self.coating_preset: str = "none"
 
         self.is_processing: bool = False
         self.status_text: str = "Aguardando seleção do laudo."
@@ -139,6 +144,12 @@ class REXFletController:
     def set_workbook_mode(self, mode: str) -> None:
         self.workbook_mode = validate_workbook_mode(mode)
 
+    def set_coating_preset(self, preset: str) -> None:
+        if preset not in COATING_PRESETS:
+            available = ", ".join(COATING_PRESETS)
+            raise ValueError(f"Preset de recobrimento inválido '{preset}'. Opções: {available}.")
+        self.coating_preset = preset
+
     def build_request(self) -> ExtractionRequest:
         if not self.has_file or self.file_name is None:
             raise ValueError("Selecione um laudo DOCX válido antes de iniciar.")
@@ -148,6 +159,7 @@ class REXFletController:
             workbook_mode=self.workbook_mode,
             source_path=self.source_path,
             source_bytes=self.source_bytes,
+            coating_preset=self.coating_preset,
         )
 
     def begin_processing(self) -> None:
@@ -200,6 +212,7 @@ class REXFletController:
         self.source_bytes = None
         self.output_dir = self.default_output_dir
         self.workbook_mode = WORKBOOK_MODE_CONSOLIDATED
+        self.coating_preset = "none"
         self.is_processing = False
         self.status_text = "Aguardando seleção do laudo."
         self.error_message = None

@@ -48,6 +48,14 @@ PHASE_ROLE_LABELS: dict[str, str] = {
     "traco": "Fase traço",
 }
 
+COATING_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("none", "Nenhum recobrimento"),
+    ("C", "Carbono (C)"),
+    ("Au", "Ouro (Au)"),
+    ("Au-Pd", "Ouro-Paládio (Au, Pd)"),
+    ("Pt", "Platina (Pt)"),
+)
+
 PREVIEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("Amostra", "Amostra"),
     ("Micrografia", "Micrografia"),

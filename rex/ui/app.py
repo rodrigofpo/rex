@@ -20,7 +20,7 @@ from rex.ui.components.metrics_bar import (
 from rex.ui.components.sample_explorer import build_sample_explorer
 from rex.ui.components.stepper import build_header, build_stepper
 from rex.ui.state import REXFletController, ResultsView
-from rex.ui.theme import COLORS, WORKBOOK_MODE_LABELS
+from rex.ui.theme import COATING_OPTIONS, COLORS, WORKBOOK_MODE_LABELS
 from rex.workbook import WORKBOOK_MODE_CONSOLIDATED, WORKBOOK_MODE_PER_SAMPLE
 
 logger = logging.getLogger(__name__)
@@ -125,6 +125,11 @@ def build_flet_app(
     def _on_workbook_mode_change(e) -> None:
         if e.control.value:
             controller.set_workbook_mode(e.control.value)
+            _render()
+
+    def _on_coating_change(e) -> None:
+        if e.control.value:
+            controller.set_coating_preset(e.control.value)
             _render()
 
     async def _on_start_extraction(_e) -> None:
@@ -391,11 +396,45 @@ def build_flet_app(
                     content=ft.Column(spacing=8, controls=radio_items),
                 ),
                 ft.Container(
+                    bgcolor=COLORS["surface_tinted"],
+                    border_radius=8,
+                    border=ft.Border.all(1, COLORS["border"]),
+                    padding=ft.Padding.all(12),
+                    content=ft.Column(
+                        spacing=6,
+                        controls=[
+                            ft.Text(
+                                "Metalização / recobrimento condutor (inferência de compostos)",
+                                size=13,
+                                weight=ft.FontWeight.BOLD,
+                                color=COLORS["text"],
+                            ),
+                            ft.Dropdown(
+                                label="Descontar recobrimento na estequiometria",
+                                width=320,
+                                dense=True,
+                                disabled=not mode_enabled,
+                                value=controller.coating_preset,
+                                options=[
+                                    ft.dropdown.Option(key=key, text=label)
+                                    for key, label in COATING_OPTIONS
+                                ],
+                                on_select=_on_coating_change,
+                            ),
+                            ft.Text(
+                                "Aplica-se apenas ao modelo de decisão de compostos; os dados brutos do XLSX/CSV são preservados.",
+                                size=11,
+                                color=COLORS["muted"],
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Container(
                     bgcolor=COLORS["primary_soft"],
                     border_radius=8,
                     padding=ft.Padding.symmetric(horizontal=12, vertical=8),
                     content=ft.Text(
-                        "O CSV é sempre consolidado e reúne todas as amostras.",
+                        "O CSV é sempre consolidado e reúne todas as amostras. O XLSX inclui as abas CompostosAmostras e CompostosPorPonto.",
                         size=12,
                         color=COLORS["primary_hover"],
                     ),

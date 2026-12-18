@@ -233,3 +233,72 @@ def test_desktop_entry_self_test_exits_zero():
         check=True,
     )
     assert "REX Desktop OK" in result.stdout
+    assert "compostos)" in result.stdout
+
+
+def test_controller_coating_preset_and_real_hybrid_explorer_rendering(tmp_path: Path):
+    from rex.analysis import AnalysisConfig, HybridCompoundDecisionModel
+
+    docx = tmp_path / "laudo_mix.docx"
+    docx.write_bytes(b"fake")
+    controller = REXFletController(is_web=False, default_output_dir=tmp_path)
+    assert controller.select_local_file(docx) is None
+    controller.set_coating_preset("Au")
+    req = controller.build_request()
+    assert req.coating_preset == "Au"
+
+    data = pd.DataFrame(
+        [
+            ("A01 mistura", "media/image1.png", 1, 1, "Si", "K series", 18.0, 0.2, 18.0),
+            ("A01 mistura", "media/image1.png", 1, 1, "Fe", "K series", 14.4, 0.2, 14.4),
+            ("A01 mistura", "media/image1.png", 1, 1, "O", "K series", 57.6, 0.2, 57.6),
+            ("A01 mistura", "media/image1.png", 1, 1, "Au", "M series", 10.0, 0.3, 10.0),
+        ],
+        columns=[
+            "Amostra",
+            "Micrografia",
+            "Serie",
+            "Ponto",
+            "Elemento",
+            "TipoLinha",
+            "PercentualPeso",
+            "SigmaPeso",
+            "PercentualAtomico",
+        ],
+    )
+    samples = pd.DataFrame(
+        [{"SampleIndex": 1, "SampleName": "A01 mistura", "ImageFile": "media/image1.png"}]
+    )
+    result = ExtractionResult(data=data, samples=samples)
+    hierarchy = build_sample_hierarchy(result)
+    analysis = analyze_hierarchy(
+        hierarchy,
+        HybridCompoundDecisionModel(AnalysisConfig(coating_preset="Au")),
+    )
+    assert analysis.samples[0].point_analyses[0].is_likely_mixture is True
+    assert analysis.samples[0].warnings
+
+    excel = tmp_path / "m.xlsx"
+    csv = tmp_path / "m.csv"
+    excel.write_bytes(b"x")
+    csv.write_text("c", encoding="utf-8")
+    controller.complete_success(
+        ExtractionOutcome(
+            result=result,
+            hierarchy=hierarchy,
+            analysis=analysis,
+            paths=ExportPaths(excel=excel, csv=csv),
+            elapsed_seconds=0.8,
+            elements_detected=("Au", "Fe", "O", "Si"),
+            points_count=1,
+            samples_count=1,
+            rows_count=4,
+        )
+    )
+
+    explorer = build_sample_explorer(
+        controller,
+        on_select_sample=lambda _i: None,
+        on_select_point=lambda _i: None,
+    )
+    assert explorer is not None

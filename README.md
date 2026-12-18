@@ -18,8 +18,8 @@
 * **🧠 RapidOCR Integrado (ONNX Runtime)**: Dispensa a instalação manual de binários externos como o Tesseract (`tesseract.exe`). Alta acurácia (>91%) em milissegundos rodando exclusivamente em CPU.
 * **💻 Interface Unificada em Flet 1.1+**: Aplicação Desktop nativa multiplataforma (sem dependência de `tkinter`) com fluxo guiado em 4 etapas, tabela filtrável/paginada e **Explorador Mestre-Detalhe de Amostras & Pontos EDS** já preparado para o futuro modelo de decisão de compostos químicos.
 * **🌐 Modo Web via CLI**: Para quem instala o REX via Python/CLI (como servidores Linux ou ambientes sem interface gráfica desktop), o comando `rex web` serve a mesma interface Flet no navegador local.
-* **🧪 Domínio Hierárquico Preparado para Compostos (`rex/analysis/`)**: Estrutura automaticamente cada laudo em `Amostra → Série → Ponto → Elementos` com frações atômicas normalizadas, razões estequiométricas e protocolo plugável `CompoundDecisionModel`.
-* **📊 Exportação Dupla e Segura**: Gera planilhas Excel (`.xlsx`) com abas estruturadas e arquivos `CSV` em `utf-8-sig`, validando integridade e preservando arquivos anteriores em caso de falha.
+* **🧪 Motor Híbrido de Decisão de Compostos (`rex/analysis/`)**: Identifica automaticamente os compostos mais prováveis de cada ponto e de cada amostra usando estequiometria ponderada pela incerteza (`SigmaPeso`), **decomposição NNLS de misturas multifásicas** (até 3 fases coexistentes no volume do feixe), clustering composicional inter-pontos (`matriz_principal`, `fase_secundaria`, `inclusao_localizada`, `traco`), desconto configurável de metalização (`C`, `Au`, `Au-Pd`, `Pt`) e catálogo multidomínio extensível em JSON (~99 fases).
+* **📊 Exportação Dupla e Segura**: Gera planilhas Excel (`.xlsx`) com `DadosCompletos`, `AmostrasDetectadas`, **`CompostosAmostras`** e **`CompostosPorPonto`**, além de `CSV` consolidado em `utf-8-sig` preservando sempre os dados brutos medidos.
 * **🛡️ Validação Preventiva**: Aplica limites de tamanho, conteúdo descompactado, XML, imagens e taxa de compactação antes do processamento.
 
 ---
@@ -85,6 +85,12 @@ python -m rex extract "laudo_amostras.docx" -o ./resultados
 
 # Gerar uma planilha individual para cada amostra no mesmo arquivo Excel:
 python -m rex extract "laudo_amostras.docx" --workbook-mode per-sample
+
+# Descontar metalização de ouro (Au) apenas na inferência de compostos (dados brutos preservados):
+python -m rex extract "laudo_amostras.docx" --coating Au
+
+# Carregar catálogo JSON complementar de compostos de referência:
+python -m rex extract "laudo_amostras.docx" --catalog ./meus_compostos.json
 ```
 
 ### 3. Interface Web Local (Opção exclusiva para usuários da CLI)
@@ -119,8 +125,11 @@ rex/
 │   ├── core/
 │   │   └── engine.py               # Motor determinístico (RapidOCR + OpenXML em Path ou bytes)
 │   ├── analysis/
-│   │   ├── hierarchy.py            # Hierarquia Amostra -> Série -> Ponto -> Elementos
-│   │   └── contracts.py            # Contratos plugáveis CompoundDecisionModel / AnalysisReport
+│   │   ├── catalog.py              # Carregador e validador de catálogo JSON multidomínio
+│   │   ├── compounds_catalog.json  # Base de referência (~99 fases: cerâmicas, minerais, ligas, sais)
+│   │   ├── contracts.py            # Contratos plugáveis CompoundDecisionModel / AnalysisConfig
+│   │   ├── engine.py               # HybridCompoundDecisionModel (Estequiometria + NNLS + Clustering)
+│   │   └── hierarchy.py            # Hierarquia Amostra -> Série -> Ponto -> Elementos
 │   ├── services/
 │   │   └── workflow.py             # ExtractionService e integração com SO desacoplados da UI
 │   ├── ui/
