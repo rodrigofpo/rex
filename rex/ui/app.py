@@ -10,6 +10,7 @@ from pathlib import Path
 
 import flet as ft
 
+from rex.security import DocumentLimits
 from rex.services.workflow import ExtractionService, open_file_or_folder_in_os
 from rex.ui.components.data_preview import build_data_table_panel, build_logs_panel
 from rex.ui.components.metrics_bar import (
@@ -67,7 +68,19 @@ def build_flet_app(
         page.window.min_width = 860
         page.window.min_height = 640
 
-    file_picker = ft.FilePicker()
+    async def _on_web_result(event: ft.FilePickerResultEvent) -> None:
+        if controller.is_processing or not event.files:
+            return
+        selected = event.files[0]
+        try:
+            controller.select_uploaded_file(selected.name, selected.bytes)
+        except (ValueError, TypeError, OSError):
+            logger.exception("Falha ao carregar o DOCX")
+            _notify("Não foi possível carregar o DOCX. Tente novamente.", is_error=True)
+            return
+        _render()
+
+    file_picker = ft.FilePicker(on_result=_on_web_result if is_web else None)
     url_launcher = ft.UrlLauncher()
     page.services.append(file_picker)
     page.services.append(url_launcher)
@@ -92,24 +105,41 @@ def build_flet_app(
     async def _on_pick_file(_e) -> None:
         if controller.is_processing:
             return
-        picked = await file_picker.pick_files(
-            dialog_title="Localizar laudo DOCX",
-            file_type=ft.FilePickerFileType.CUSTOM,
-            allowed_extensions=["docx"],
-            allow_multiple=False,
-            with_data=controller.is_web,
-        )
+        try:
+            picked = await file_picker.pick_files(
+                dialog_title="Localizar laudo DOCX",
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=["docx"],
+                allow_multiple=False,
+                with_data=False,
+            )
+        except (RuntimeError, TimeoutError, OSError):
+            logger.exception("Falha ao abrir o seletor de arquivos")
+            _notify("Não foi possível abrir o seletor de arquivos.", is_error=True)
+            return
         if not picked:
             return
 
         selected = picked[0]
-        if controller.is_web:
-            controller.select_uploaded_file(selected.name, selected.bytes)
-        elif selected.path:
+        if selected.path:
             controller.select_local_file(selected.path)
         else:
             controller.complete_error(ValueError("Não foi possível obter o caminho do arquivo."))
         _render()
+
+    # Na web, abra o diálogo durante o clique, sem ida e volta ao servidor.
+    if is_web:
+        action = ft.PickFiles(
+            file_picker,
+            dialog_title="Localizar laudo DOCX",
+            file_type=ft.FilePickerFileType.CUSTOM,
+            allowed_extensions=["docx"],
+            with_data=True,
+            cancel_upload_on_window_blur=False,
+        )
+        pick_options = {"action": action}
+    else:
+        pick_options = {"on_click": _on_pick_file}
 
     async def _on_pick_output_dir(_e) -> None:
         if controller.is_processing or controller.is_web:
@@ -272,7 +302,7 @@ def build_flet_app(
                         ),
                         ft.TextButton(
                             content="Trocar",
-                            on_click=_on_pick_file,
+                            **pick_options,
                         ),
                     ],
                 ),
@@ -283,7 +313,7 @@ def build_flet_app(
                 icon=ft.Icons.UPLOAD_FILE,
                 height=48,
                 width=320,
-                on_click=_on_pick_file,
+                **pick_options,
             )
 
         step1_controls: list[ft.Control] = [
@@ -712,7 +742,15 @@ def launch_web_app(
 ) -> None:
     """Inicia a interface Web local do REX via Flet Web (opção da versão CLI)."""
     resolved_target = Path(target_dir).resolve() if target_dir else Path.cwd().resolve()
-    view_mode = ft.AppView.WEB_BROWSER if open_browser else ft.AppView.FLET_APP_WEB
+    import webbrowser
+
+    import uvicorn
+
+    class LocalServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets=sockets)
+            if self.started and open_browser:
+                await asyncio.to_thread(webbrowser.open, f"http://localhost:{port}")
 
     print("=" * 65)
     print("  REX — INTERFACE WEB LOCAL (FLET)")
@@ -725,16 +763,26 @@ def launch_web_app(
     with tempfile.TemporaryDirectory(prefix="rex-web-downloads-") as temp_assets:
         assets_path = Path(temp_assets)
         try:
-            ft.run(
+            app = ft.run(
                 lambda page: build_flet_app(
                     page,
                     default_output_dir=resolved_target,
                     web_assets_dir=assets_path,
                 ),
-                view=view_mode,
-                host="127.0.0.1",
-                port=port,
+                export_asgi_app=True,
                 assets_dir=str(assets_path),
             )
+            # O evento PickFiles inclui o DOCX inteiro e metadados MessagePack.
+            # O padrão de 16 MiB do Uvicorn desconecta laudos maiores.
+            config = uvicorn.Config(
+                app,
+                host="127.0.0.1",
+                port=port,
+                ws="websockets-sansio",
+                ws_max_size=DocumentLimits().max_file_bytes + 64 * 1024,
+                access_log=False,
+                log_level="warning",
+            )
+            LocalServer(config).run()
         except KeyboardInterrupt:
             print("\nServidor web do REX encerrado.")

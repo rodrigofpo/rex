@@ -302,3 +302,71 @@ def test_controller_coating_preset_and_real_hybrid_explorer_rendering(tmp_path: 
         on_select_point=lambda _i: None,
     )
     assert explorer is not None
+
+
+@pytest.mark.parametrize("web", [True, False])
+def test_docx_picker_uses_browser_action_or_desktop_path(tmp_path, web):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    import flet as ft
+
+    from rex.ui.app import build_flet_app
+
+    page = MagicMock(web=web, services=[])
+    with (
+        patch.object(ft, "OutlinedButton", wraps=ft.OutlinedButton) as buttons,
+        patch.object(ft, "TextButton", wraps=ft.TextButton) as links,
+    ):
+        controller = build_flet_app(page, default_output_dir=tmp_path)
+        picker = next(item for item in page.services if isinstance(item, ft.FilePicker))
+        options = next(
+            call.kwargs for call in buttons.call_args_list
+            if call.kwargs.get("content") == "Localizar arquivo DOCX"
+        )
+        if web:
+            action = options["action"]
+            assert isinstance(action, ft.PickFiles)
+            assert action.file_picker is picker
+            assert action.with_data and action.allowed_extensions == ["docx"]
+            assert not action.cancel_upload_on_window_blur
+            assert "on_click" not in options
+            for name in ("a.docx", "b.docx"):
+                file = SimpleNamespace(name=name, bytes=name.encode())
+                asyncio.run(picker.on_result(SimpleNamespace(files=[file])))
+                assert controller.source_bytes == file.bytes
+                assert controller.file_name == name
+            asyncio.run(picker.on_result(SimpleNamespace(files=[])))
+            assert controller.file_name == "b.docx"
+        else:
+            assert "action" not in options
+            path = tmp_path / "local.docx"
+            path.write_bytes(b"test")
+            with patch.object(ft.FilePicker, "pick_files", new_callable=AsyncMock) as pick:
+                pick.return_value = [SimpleNamespace(path=str(path))]
+                asyncio.run(options["on_click"](None))
+                assert pick.call_args.kwargs["with_data"] is False
+            assert controller.source_path == path
+            assert controller.source_bytes is None
+
+        change = next(
+            call.kwargs for call in links.call_args_list if call.kwargs.get("content") == "Trocar"
+        )
+        key = "action" if web else "on_click"
+        assert change[key] is options[key]
+
+
+def test_web_server_accepts_docx_up_to_application_limit(monkeypatch, tmp_path):
+    import uvicorn
+
+    from rex.security import DocumentLimits
+    from rex.ui.app import launch_web_app
+
+    configs = []
+    monkeypatch.setattr(uvicorn.Server, "run", lambda server: configs.append(server.config))
+    launch_web_app(port=18085, open_browser=False, target_dir=tmp_path)
+    config, = configs
+    assert config.host == "127.0.0.1"
+    assert config.port == 18085
+    assert config.ws_max_size > DocumentLimits().max_file_bytes
