@@ -52,7 +52,7 @@ def build_data_table_panel(
     ]
 
     data_table = ft.DataTable(
-        heading_row_color=COLORS["primary_hover"],
+        heading_row_color=COLORS["header"],
         heading_text_style=ft.TextStyle(color=COLORS["surface"], weight=ft.FontWeight.BOLD, size=12),
         data_row_min_height=34,
         data_row_max_height=42,

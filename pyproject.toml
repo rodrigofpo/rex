@@ -40,3 +40,4 @@ include = ["rex*"]
 
 [tool.setuptools.package-data]
 "rex.analysis" = ["compounds_catalog.json"]
+"rex.ui" = ["assets/*.png", "assets/*.ico", "assets/manifest.json"]

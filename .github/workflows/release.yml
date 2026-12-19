@@ -92,6 +92,7 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed `
             --name ${{ matrix.binary_name }} `
+            --icon rex/ui/assets/rex.ico `
             --collect-all rapidocr_onnxruntime `
             --collect-all onnxruntime `
             --collect-all flet `
@@ -128,6 +129,7 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --windowed \
             --name "${{ matrix.binary_name }}" \
+            --icon rex/ui/assets/rex-1024.png \
             --collect-all rapidocr_onnxruntime \
             --collect-all onnxruntime \
             --collect-all flet \

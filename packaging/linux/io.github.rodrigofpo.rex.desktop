@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=REX
+Comment=MEV-EDS Report Extractor
+Exec=env FLET_APP_ID=io.github.rodrigofpo.rex rex-linux-x64
+Icon=io.github.rodrigofpo.rex
+StartupWMClass=io.github.rodrigofpo.rex
+Terminal=false
+Categories=Science;

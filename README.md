@@ -35,6 +35,16 @@ Na página de [Releases](https://github.com/rodrigofpo/rex/releases), cada siste
 | **macOS Intel** | `rex-macos-x64.dmg` | Abra a imagem `.dmg` e execute/copie `REX.app`. |
 | **Linux x64** | `rex-linux-x64` | Marque como executável (`chmod +x rex-linux-x64`) e execute diretamente. |
 
+Para exibir o ícone do REX no menu de aplicativos do Linux, coloque o executável
+`rex-linux-x64` em um diretório do `PATH` da sessão gráfica. Na raiz deste
+repositório, instale o ícone e o lançador para seu usuário e abra o REX pelo menu.
+
+```bash
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -Dm644 rex/ui/assets/rex-512.png "$data_dir/icons/hicolor/512x512/apps/io.github.rodrigofpo.rex.png"
+install -Dm644 packaging/linux/io.github.rodrigofpo.rex.desktop "$data_dir/applications/io.github.rodrigofpo.rex.desktop"
+```
+
 > **Nota para usuários CLI e Web**: A opção de linha de comando (`rex extract`) e a interface Web local (`rex web`) são distribuídas através do pacote Python (`.whl` / `.tar.gz` na Release ou instalação a partir do código-fonte). O arquivo `SHA256SUMS.txt` permite conferir a integridade de todos os downloads.
 
 ---

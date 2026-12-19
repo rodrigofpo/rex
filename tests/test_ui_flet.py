@@ -370,3 +370,32 @@ def test_web_server_accepts_docx_up_to_application_limit(monkeypatch, tmp_path):
     assert config.host == "127.0.0.1"
     assert config.port == 18085
     assert config.ws_max_size > DocumentLimits().max_file_bytes
+
+
+def test_rex_icons_and_web_exports(tmp_path):
+    import json
+
+    from PIL import Image
+
+    from rex.ui.app import _stage_web_downloads
+    from rex.ui.branding import ASSETS, stage_web_icons
+
+    with Image.open(ASSETS / "rex.ico") as icon:
+        assert {(n, n) for n in (16, 32, 48, 64, 128, 256)} <= icon.ico.sizes()
+    with Image.open(ASSETS / "rex-1024.png") as icon:
+        assert icon.size == (1024, 1024)
+
+    root = tmp_path / "web"
+    root.mkdir()
+    stage_web_icons(root)
+    for name in ("first.csv", "second.csv"):
+        source = tmp_path / name
+        source.write_text("REX", encoding="utf-8")
+        _stage_web_downloads(root / "exports", (source,))
+    assert list((root / "exports").iterdir()) == [root / "exports" / "second.csv"]
+    assert (root / "favicon.png").read_bytes() == (ASSETS / "rex-32.png").read_bytes()
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    for entry in manifest["icons"]:
+        with Image.open(root / entry["src"]) as icon:
+            assert f"{icon.width}x{icon.height}" == entry["sizes"]
+            assert icon.getpixel((0, 0))[-1] == 0

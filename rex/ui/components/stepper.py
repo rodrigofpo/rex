@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import flet as ft
 
+from rex.ui.branding import HEADER_ICON
 from rex.ui.state import REXFletController
 from rex.ui.theme import COLORS, STEP_CAPTIONS
 
 
 def build_header(controller: REXFletController) -> ft.Container:
     """Constrói a barra superior com marca REX e badge de estado local."""
-    dot_color = "#FFACA5" if controller.is_interrupted else "#70D69B"
+    dot_color = COLORS["status_error"] if controller.is_interrupted else COLORS["status_dot"]
     subtitle = (
         "Processamento local no servidor da CLI. Nenhum dado é enviado para fora."
         if controller.is_web
@@ -18,7 +19,7 @@ def build_header(controller: REXFletController) -> ft.Container:
     )
 
     return ft.Container(
-        bgcolor=COLORS["primary_hover"],
+        bgcolor=COLORS["header"],
         padding=ft.Padding.symmetric(horizontal=24, vertical=16),
         content=ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -29,18 +30,12 @@ def build_header(controller: REXFletController) -> ft.Container:
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
                         ft.Container(
-                            width=44,
-                            height=44,
+                            width=52,
+                            height=52,
                             bgcolor=COLORS["surface"],
-                            border_radius=10,
-                            alignment=ft.Alignment.CENTER,
-                            content=ft.Text(
-                                "REX",
-                                size=16,
-                                weight=ft.FontWeight.BOLD,
-                                color=COLORS["primary_hover"],
-                                font_family="monospace",
-                            ),
+                            border_radius=12,
+                            padding=2,
+                            content=ft.Image(src=HEADER_ICON, fit=ft.BoxFit.CONTAIN),
                         ),
                         ft.Column(
                             spacing=2,
@@ -63,7 +58,7 @@ def build_header(controller: REXFletController) -> ft.Container:
                 ft.Container(
                     padding=ft.Padding.symmetric(horizontal=14, vertical=8),
                     border_radius=8,
-                    border=ft.Border.all(1, "#5B888B"),
+                    border=ft.Border.all(1, COLORS["header_border"]),
                     content=ft.Row(
                         spacing=8,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,

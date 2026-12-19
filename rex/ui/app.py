@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import flet as ft
 
 from rex.security import DocumentLimits
 from rex.services.workflow import ExtractionService, open_file_or_folder_in_os
+from rex.ui.branding import ASSETS, stage_web_icons
 from rex.ui.components.data_preview import build_data_table_panel, build_logs_panel
 from rex.ui.components.metrics_bar import (
     build_exports_section,
@@ -58,11 +60,30 @@ def build_flet_app(
 
     page.title = "REX — MEV-EDS Report Extractor"
     page.theme_mode = ft.ThemeMode.LIGHT
+    page.theme = ft.Theme(
+        color_scheme_seed=COLORS["primary"],
+        color_scheme=ft.ColorScheme(
+            primary=COLORS["primary"],
+            on_primary=COLORS["surface"],
+            primary_container=COLORS["primary_soft"],
+            on_primary_container=COLORS["primary_hover"],
+            secondary=COLORS["success"],
+            secondary_container=COLORS["success_soft"],
+            on_secondary_container=COLORS["success_text"],
+            surface=COLORS["surface"],
+            on_surface=COLORS["text"],
+            on_surface_variant=COLORS["muted"],
+            outline=COLORS["border_strong"],
+            error=COLORS["danger"],
+        ),
+    )
     page.bgcolor = COLORS["page"]
     page.padding = 0
     page.scroll = ft.ScrollMode.AUTO
 
     if not is_web and hasattr(page, "window"):
+        if sys.platform == "win32":
+            page.window.icon = str(ASSETS / "rex.ico")
         page.window.width = 1220
         page.window.height = 840
         page.window.min_width = 860
@@ -206,7 +227,7 @@ def build_flet_app(
 
     async def _open_or_download(path: Path, label: str) -> None:
         if controller.is_web:
-            await url_launcher.launch_url(f"/{path.name}", web_only_window_name="_self")
+            await url_launcher.launch_url(f"/exports/{path.name}", web_only_window_name="_self")
             return
         try:
             open_file_or_folder_in_os(path)
@@ -762,12 +783,13 @@ def launch_web_app(
 
     with tempfile.TemporaryDirectory(prefix="rex-web-downloads-") as temp_assets:
         assets_path = Path(temp_assets)
+        stage_web_icons(assets_path)
         try:
             app = ft.run(
                 lambda page: build_flet_app(
                     page,
                     default_output_dir=resolved_target,
-                    web_assets_dir=assets_path,
+                    web_assets_dir=assets_path / "exports",
                 ),
                 export_asgi_app=True,
                 assets_dir=str(assets_path),
