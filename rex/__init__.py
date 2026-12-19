@@ -5,7 +5,7 @@ Pipeline determinístico e inteligente para extração de dados de laudos MEV-ED
 
 from typing import TYPE_CHECKING, Any
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __author__ = "Rodrigo Fernando Pinheiro Oliveira"
 
 if TYPE_CHECKING:

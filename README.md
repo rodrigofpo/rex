@@ -71,7 +71,7 @@ python -m pip install -e ".[test]"
 Para instalar diretamente o wheel baixado da Release sem build local:
 
 ```bash
-python -m pip install --only-binary=:all: ./rex_eds-1.0.0-py3-none-any.whl
+python -m pip install --only-binary=:all: ./rex_eds-1.1.0-py3-none-any.whl
 ```
 
 ---
